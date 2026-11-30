@@ -54,8 +54,10 @@ export interface DAgentAppSlashItem {
   hasArgs?: boolean;
   agentAppId?: string;
   agentAppName?: string;
-  /** 相对于资源根目录的文件夹层级，不包含绝对路径。 */
+  /** Agent 资源根目录与相对位置，供桌面资源编辑入口使用。 */
+  rootPath?: string;
   directoryPath?: string[];
+  entryFile?: string;
 }
 
 export interface DAgentAppListSlashInput {

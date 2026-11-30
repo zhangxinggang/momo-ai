@@ -16,7 +16,7 @@
           sans-serif;
         background: #1a1d23;
         color: #e8eaed;
-        min-height: 100vh;
+        min-height: calc(100vh - var(--momo-titlebar-height, 0px));
         display: flex;
         align-items: center;
         justify-content: center;
@@ -111,7 +111,7 @@
   <body>
     <div class="panel">
       <h1>软件授权</h1>
-      <p class="hint">请将下方设备标识发送给管理员获取授权码，填写后点击确认激活。</p>
+      <p class="hint">填写授权码后点击确认激活。需要绑定设备时，请将下方设备标识发给管理员。</p>
       <label>设备标识（MAC / Machine ID）</label>
       <div class="machine-row">
         <input id="machineId" type="text" readonly />
@@ -182,6 +182,10 @@
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ authCode: authCode }),
           });
+          if (!res.ok) {
+            setMessage((await res.text()) || '授权校验失败', true);
+            return;
+          }
           const json = await res.json();
           const body = unwrapBody(json);
           if (body.code === 200) {

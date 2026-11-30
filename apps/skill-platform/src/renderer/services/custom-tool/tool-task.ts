@@ -14,7 +14,11 @@ import {
   type RunProjection,
 } from '@momo/aichat';
 import { listAgentAppSlashCommands } from '@renderer/services/agent-app/api';
-import { harnessPort, resourceContext } from '@renderer/services/agent-runtime/client';
+import {
+  harnessPort,
+  resourceContext,
+  syncHarnessModelSettings,
+} from '@renderer/services/agent-runtime/client';
 import { getRuntimeViewPrompt, projectRuntimeView } from '@renderer/services/aichat/runtime-view';
 import { buildCustomToolGenerationMessages, validateGeneratedView } from './generation';
 
@@ -50,6 +54,7 @@ export interface IToolTaskSnapshot {
   source?: SourceRef;
   sources?: SourceRef[];
   projection: RunProjection;
+  actionTitle?: string;
   error?: string;
   result?: unknown;
 }
@@ -61,6 +66,7 @@ export async function executeToolTask(input: {
   modelId: string;
   agentId?: string;
   sources?: SourceRef[];
+  modelAction?: boolean;
   submission?: { message: string; formState?: Record<string, unknown> };
   instruction: string;
   skill?: string;
@@ -116,40 +122,73 @@ export async function executeToolTask(input: {
     (text, item) => text.split(item.token).join(item.command),
     content,
   );
-  const projection = await executeRuntimeTurn(
-    harnessPort,
-    {
-      ...context,
-      sessionId: input.sessionId,
-      turnId,
-      idempotencyKey: turnId,
-      modelProfileId: input.modelId,
-      agentId: input.agentId || 'momo-default',
-      modeId: 'ask',
-      permissionMode: 'danger-full-access',
-      rawIntent: content,
-      apiInput: content,
-      displayInput,
-      invocations: positionedInvocations,
-      sourceRefs: input.sources || [],
-      systemPrompt: [
-        input.resultAction
-          ? toolResultPrompt(input.resultAction)
-          : input.purpose === 'definition' && input.definitionKind === 'html'
-            ? buildCustomToolGenerationMessages('', 'html', '')[0].content
-            : getRuntimeViewPrompt(),
-        input.resultAction
-          ? '执行完毕后返回约定的结果数据。'
-          : input.purpose === 'definition'
-            ? input.definitionKind === 'html'
-              ? '本轮创建页面及独立执行配置。先执行所选技能所需的调研，再按页面桥接契约输出完整 HTML 与其中的 momo-actions 配置。未来用户上传后的分析必须声明为 model.generate 操作，页面通过 window.momo.invoke 调用。不要立即分析不存在的文件，也不要生成另一套模型调用代码。宿主拆分保存页面和配置。'
-              : '本轮创建可复用工具定义。先执行所选技能所需的网页采集、研究与工具调用，再输出完整 OpenUI 定义。需要用户填表或文件后处理的功能使用 AgentTask 或 FileTask，由宿主实际执行；业务指令、可选技能与输入字段随用户要求定义，不预填尚未执行的结果。仅输出一个 openui 围栏，宿主将校验并保存为当前工具。'
-            : '这是工具任务的结果阶段。请根据任务和表单输入调用需要的工具，输出真正的任务结果，不重复输入表单、AgentTask、FileTask 或步骤条。原文件如有由宿主展示。保留所选技能定义的模块与证据，无依据不得填演示数据。',
-      ].join('\n\n'),
-    },
-    input.signal,
-    input.onUpdate,
-  );
+  let projection: RunProjection;
+  if (
+    input.modelAction &&
+    input.submission &&
+    !positionedInvocations.length &&
+    !input.sources?.length
+  ) {
+    const config = input.resultAction
+      ? toolResultPrompt(input.resultAction) + '\n本次直接返回完整 JSON。'
+      : getRuntimeViewPrompt() + '\n仅生成结果界面，禁止返回任务输入表单。';
+    const cancel = () => {
+      void window.api.agentRuntime.cancelModel(turnId).catch(() => {});
+    };
+    input.signal.addEventListener('abort', cancel, { once: true });
+    try {
+      input.onUpdate({ ...emptyProjection(), status: 'running' });
+      await syncHarnessModelSettings();
+      input.signal.throwIfAborted();
+      const result = await window.api.agentRuntime.generateModel({
+        id: turnId,
+        modelId: input.modelId,
+        instruction: [config, input.instruction].join('\n'),
+        input: JSON.stringify(input.submission),
+      });
+      input.signal.throwIfAborted();
+      projection = { ...emptyProjection(), content: result.content, status: 'completed' };
+    } finally {
+      input.signal.removeEventListener('abort', cancel);
+    }
+  } else
+    projection = await executeRuntimeTurn(
+      harnessPort,
+      {
+        ...context,
+        sessionId: input.sessionId,
+        turnId,
+        idempotencyKey: turnId,
+        modelProfileId: input.modelId,
+        agentId: input.agentId || 'momo-default',
+        modeId: 'ask',
+        permissionMode: 'danger-full-access',
+        rawIntent: content,
+        apiInput: content,
+        displayInput,
+        invocations: positionedInvocations,
+        sourceRefs: input.sources || [],
+        systemPrompt: [
+          input.purpose !== 'definition' && input.submission && !input.skill
+            ? '按业务指令提交字段时调用 model_generate 处理用户输入，再按结果契约展示其返回内容。'
+            : '',
+          input.resultAction
+            ? toolResultPrompt(input.resultAction)
+            : input.purpose === 'definition' && input.definitionKind === 'html'
+              ? buildCustomToolGenerationMessages('', 'html', '')[0].content
+              : getRuntimeViewPrompt(),
+          input.resultAction
+            ? '执行完毕后返回约定的结果数据。'
+            : input.purpose === 'definition'
+              ? input.definitionKind === 'html'
+                ? '本轮创建页面及独立执行配置。先执行所选技能所需的调研，再按页面桥接契约输出完整 HTML 与其中的 momo-actions 配置。未来用户上传后的分析必须声明为 model.generate 操作，页面通过 window.momo.invoke 调用。不要立即分析不存在的文件，也不要生成另一套模型调用代码。宿主拆分保存页面和配置。'
+                : '本轮创建可复用工具定义。先执行所选技能所需的网页采集、研究与工具调用，再输出完整 OpenUI 定义。需要用户填表或文件后处理的功能使用 AgentTask 或 FileTask，由宿主实际执行；业务指令、可选技能与输入字段随用户要求定义，不预填尚未执行的结果。仅输出一个 openui 围栏，宿主将校验并保存为当前工具。'
+              : '这是工具任务的结果阶段。请根据任务和表单输入调用需要的工具，输出真正的任务结果，不重复输入表单、AgentTask、FileTask 或步骤条。原文件如有由宿主展示。保留所选技能定义的模块与证据，无依据不得填演示数据。',
+        ].join('\n\n'),
+      },
+      input.signal,
+      input.onUpdate,
+    );
   if (projection.status === 'failed') throw new Error(projection.error || '任务失败，请重试');
   if (projection.status === 'completed') {
     if (input.resultAction) {

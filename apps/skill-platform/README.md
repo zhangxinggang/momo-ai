@@ -138,6 +138,10 @@ onlineConfUrl 数据格式
             {
               "title": "ipbars",
               "href": "https://tools.ipbars.com/favicon/"
+            },
+            {
+              "title": "2ico",
+              "href": "https://www.2ico.cn/"
             }
           ]
         }

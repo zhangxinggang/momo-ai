@@ -38,6 +38,7 @@ export interface IChatInputPanelRef {
 }
 
 import type { IChatAttachmentMeta, IChatSession } from '../../types/chat';
+import type { IChatSourceRef } from '../../types/source';
 
 interface IProps {
   value: string;
@@ -54,6 +55,7 @@ interface IProps {
   isUploading?: boolean;
   progressMap?: Record<string, number>;
   onAttachFiles?: (files: File[]) => void;
+  onOpenAttachment?: (sourceRef: IChatSourceRef) => void;
   onRemoveAttachment?: (id: string) => void;
   /**
    * 单轮编辑器最近一次独立会话。undefined 沿用当前聊天会话，null 表示尚无可导出会话。
@@ -80,6 +82,7 @@ const ChatInputPanel = forwardRef<IChatInputPanelRef, IProps>(
       isUploading = false,
       progressMap = {},
       onAttachFiles,
+      onOpenAttachment,
       onRemoveAttachment,
       exportSession,
     },
@@ -559,29 +562,41 @@ const ChatInputPanel = forwardRef<IChatInputPanelRef, IProps>(
                   .join(' · ');
                 const progress =
                   typeof progressMap?.[f.id] === 'number' ? progressMap[f.id] : undefined;
+                const sourceRef = f.sourceRef;
+                const open =
+                  sourceRef && sourceRef.originalAvailable !== false && onOpenAttachment
+                    ? () => onOpenAttachment(sourceRef)
+                    : undefined;
+                const AttachmentContent = open ? 'button' : 'div';
 
                 return (
                   <div
                     key={f.id}
                     className='border-surface bg-attachment group relative flex min-w-0 items-start gap-2 rounded-lg border p-3 pr-7 transition-colors'>
-                    <ChatAttachmentIcon
-                      ext={extLower}
-                      className='mt-0 shrink-0 text-blue-500'
-                      size={32}
-                    />
-                    <div className='min-w-0 flex-1'>
-                      <div
-                        title={f.name}
-                        className='text-attachment line-clamp-2 break-all text-sm font-normal'>
-                        {f.name}
-                      </div>
-                      <div className='text-attachment-meta mt-1 break-words text-[12px]'>
-                        {infoLine}
-                        {isUploading && progress !== undefined && (
-                          <span className='text-attachment-progress ml-2'>{progress}%</span>
-                        )}
-                      </div>
-                    </div>
+                    <AttachmentContent
+                      type={open ? 'button' : undefined}
+                      aria-label={open ? `预览 ${f.name}` : undefined}
+                      onClick={open}
+                      className={`flex min-w-0 flex-1 items-start gap-2 text-left ${open ? 'cursor-pointer rounded focus-visible:outline hover:underline' : ''}`}>
+                      <ChatAttachmentIcon
+                        ext={extLower}
+                        className='shrink-0 text-blue-500'
+                        size={32}
+                      />
+                      <span className='min-w-0 flex-1'>
+                        <span
+                          title={f.name}
+                          className='text-attachment line-clamp-2 break-all text-sm font-normal'>
+                          {f.name}
+                        </span>
+                        <span className='text-attachment-meta mt-1 block break-words text-[12px]'>
+                          {infoLine}
+                          {isUploading && progress !== undefined && (
+                            <span className='text-attachment-progress ml-2'>{progress}%</span>
+                          )}
+                        </span>
+                      </span>
+                    </AttachmentContent>
                     {onRemoveAttachment && (
                       <button
                         aria-label='移除附件'
@@ -603,6 +618,9 @@ const ChatInputPanel = forwardRef<IChatInputPanelRef, IProps>(
           <SlashCommandPopover
             open={slash.open}
             items={slash.items}
+            roots={slash.roots}
+            activeRoot={slash.activeRoot}
+            selectRoot={slash.selectRoot}
             selectedIndex={slash.selectedIndex}
             loading={slash.loading}
             warning={slash.warning}

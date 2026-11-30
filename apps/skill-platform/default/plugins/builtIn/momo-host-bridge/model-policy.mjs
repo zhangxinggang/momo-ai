@@ -82,23 +82,30 @@ export function requestConfig(config, run) {
 export function failurePayload(reason) {
   const kind = reason?.kind ?? 'error',
     failure = reason?.error ?? {};
-  const code = failure.code,
-    status = failure.status;
+  const code = [failure.code, failure.cause?.code].find((value) => typeof value === 'string');
+  const status = [failure.status, failure.statusCode, failure.response?.status, failure.cause?.status]
+    .map(Number)
+    .find((value) => Number.isInteger(value) && value >= 400 && value <= 599);
+  const diagnostic = [code, failure.message, failure.cause?.message].filter(Boolean).join(' ');
   let message;
   if (kind === 'max-tokens')
     message =
       '模型输出连续达到设置的最大 Token 数，答复尚未完成。已有工具结果已保存，可提高模型输出上限后继续。';
   else if (kind === 'blocked') message = '本轮执行被当前策略阻止，请检查权限和计划模式。';
   else if (kind === 'aborted') message = '本轮生成已中断，已有输出和工具结果已保留。';
-  else if (status === 401 || status === 403 || /AUTH|CREDENTIAL|API_KEY/.test(code ?? ''))
+  else if (status === 401 || status === 403 || /AUTH|CREDENTIAL|API[ _-]?KEY/i.test(diagnostic))
     message = '模型服务认证失败，请检查所选模型的密钥和访问权限。';
-  else if (status === 429 || /RATE_LIMIT/.test(code ?? ''))
+  else if (status === 429 || /RATE[ _-]?LIMIT|INSUFFICIENT_QUOTA/i.test(diagnostic))
     message = '模型服务请求过于频繁或额度不足，请稍后重试并检查额度。';
-  else if (/CONTEXT|INPUT_TOO_LONG/.test(code ?? ''))
+  else if (/CONTEXT[_ ](?:LENGTH|WINDOW)|INPUT_TOO_LONG|maximum context/i.test(diagnostic))
     message = '对话内容超过模型上下文上限，请压缩对话后重试。';
-  else if (/TIMEOUT|NETWORK|CONNECTION/.test(code ?? ''))
+  else if (status === 404 || /MODEL_NOT_FOUND|model.{0,30}does not exist/i.test(diagnostic))
+    message = '找不到所选模型或接口，请检查模型 ID 和接口地址。';
+  else if (status === 408 || /TRANSPORT|TIMEOUT|TIMED OUT|NETWORK|CONNECTION|ECONN|ENOTFOUND|FETCH FAILED/i.test(diagnostic))
     message = '模型服务连接失败或超时，请检查网络和接口地址后重试。';
   else if (status >= 500) message = '模型服务暂时不可用，请稍后重试。';
+  else if (status === 400 || status === 422)
+    message = '模型服务拒绝了请求，请检查模型协议、模型 ID 和参数。';
   else if (typeof failure.message === 'string' && /[\u3400-\u9fff]/.test(failure.message))
     message = failure.message.slice(0, 500);
   else message = '模型生成未能完成，请检查模型配置或下载对话日志查看详细原因。';

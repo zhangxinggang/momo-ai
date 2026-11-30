@@ -3,6 +3,10 @@ import { App } from 'antd';
 import React, { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+  openChatSourceFile,
+  useWorkspacePanelRequest,
+} from '@renderer/services/chat/workspace-panel';
 import type { IAiChatServices } from '../../../../../../../packages/momo-aichat/src/adapters/types';
 import { AiChatView } from '../../../../../../../packages/momo-aichat/src/components/AiChatView';
 import {
@@ -213,13 +217,50 @@ beforeEach(async () => {
             React.Fragment,
             {},
             createElement(Probe),
-            createElement(AiChatView),
+            createElement(AiChatView, { onOpenAttachment: openChatSourceFile }),
           ),
         }),
       ),
     ),
   );
   await act(async () => state.setAgentMode('ui'));
+});
+
+it('opens the original source from a previously sent user attachment', async () => {
+  const attachment = container.querySelector<HTMLButtonElement>(
+    `button[aria-label="预览 ${ref.name}"]`,
+  )!;
+  await act(async () => attachment.click());
+  expect(useWorkspacePanelRequest.getState().request).toMatchObject({
+    tab: 'files',
+    sourceRef: ref,
+  });
+});
+
+it('renders the fields in a saved form whose button group was never declared', async () => {
+  const content =
+    'root = Form("review", reviewButtons, [FormControl("补充说明", TextArea("note", "填写审阅意见"))])';
+  await act(async () =>
+    root.render(
+      createElement(ChatGeneratedView, {
+        message: {
+          id: 'failed',
+          role: 'assistant',
+          content,
+          timestamp: 5,
+          generatedView: {
+            kind: 'openui',
+            content,
+            status: 'error',
+            errorMessage: '界面源码存在未解析引用：reviewButtons',
+          },
+        },
+      }),
+    ),
+  );
+  expect(container.querySelector('textarea[placeholder="填写审阅意见"]')).not.toBeNull();
+  expect(container.textContent).not.toContain('界面生成失败');
+  expect(container.textContent).not.toContain('reviewButtons');
 });
 afterEach(async () => {
   await act(async () => root.unmount());

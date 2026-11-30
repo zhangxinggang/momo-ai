@@ -9,8 +9,16 @@ import {
   type IChatSourceRef,
 } from '@momo/aichat';
 import { flushReviewDrafts, hasReviewDrafts } from '@renderer/services/chat/review-drafts';
+import {
+  finishBrowserBinding,
+  requestBrowserBinding,
+} from '@renderer/services/chat/workspace-panel';
 import { useChatProjectStore } from '@renderer/store/chat';
 import { useSettingsStore } from '@renderer/store/settings';
+import { useUIStore } from '@renderer/store/ui';
+export async function syncHarnessModelSettings() {
+  await window.api.settings.set({ aiModels: useSettingsStore.getState().aiModels });
+}
 export const harnessPort: ChatRuntimePort = {
   describe: () => window.api.agentRuntime.describe(),
   listAgents: () => window.api.agentRuntime.listAgents(),
@@ -19,13 +27,32 @@ export const harnessPort: ChatRuntimePort = {
     const project = useChatProjectStore.getState().projects.find((p) => p.id === input.projectId);
     if (!project) throw new Error('对话项目不存在');
     // Await the current settings, including models restored from older renderer-only storage.
-    await window.api.settings.set({ aiModels: useSettingsStore.getState().aiModels });
+    await syncHarnessModelSettings();
     await window.api.agentRuntime.syncProjects([project]);
     // 所有桌面对话入口默认完全权限，也覆盖历史会话中隐藏的旧权限值。
-    return window.api.agentRuntime.startTurn({ ...input, permissionMode: 'danger-full-access' });
+    let browser;
+    if (
+      /^\s*\/rea-page-rebuild(?:\s|$)/.test(input.displayInput) ||
+      input.invocations?.some(
+        (item) => item.kind === 'skill' && item.command === '/rea-page-rebuild',
+      )
+    ) {
+      const url = input.displayInput.match(/https?:\/\/[^\s<>\"'，。；）)]+/i)?.[0];
+      if (url) {
+        useUIStore.getState().setViewMode('chat');
+        browser = await requestBrowserBinding(new URL(url).href, input.idempotencyKey);
+      }
+    }
+    const turn = { ...input, permissionMode: 'danger-full-access' as const };
+    return browser
+      ? window.api.agentRuntime.startTurn(turn, browser)
+      : window.api.agentRuntime.startTurn(turn);
   },
   respond: (input) => window.api.agentRuntime.respond(input),
-  cancel: (input) => window.api.agentRuntime.cancel(input),
+  cancel: (input) => {
+    if (input.idempotencyKey) finishBrowserBinding(input.idempotencyKey);
+    return window.api.agentRuntime.cancel(input);
+  },
   events: (runId, afterSeq) => window.api.agentRuntime.events(runId, afterSeq),
   onEvent: (listener) => window.api.agentRuntime.onEvent(listener),
   controlGoal: (sessionId, action) => window.api.agentRuntime.controlGoal(sessionId, action),

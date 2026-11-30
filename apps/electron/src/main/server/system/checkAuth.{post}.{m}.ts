@@ -1,5 +1,7 @@
-const { DiffieHellman } = global.NKRequire('NKH', 'security');
-const { machineIdSync } = require('node-machine-id');
+import type security from '@momo/server/services/http-server/security';
+
+const { DiffieHellman } = global.NKRequire<typeof security>('NKH', 'security')!;
+const { checkLicenseClaims } = require('./license-claims.cjs');
 
 module.exports = async function (sender) {
   const { authCode } = sender.request.body;
@@ -10,19 +12,7 @@ module.exports = async function (sender) {
   }
   try {
     const result = await DiffieHellman.decrypt(trimmed);
-    const { machineId, startTime, endTime } = JSON.parse(result);
-    if (!machineId) {
-      sender.error({ message: 'machineId is required' });
-      return;
-    }
-    if (startTime > Date.now() || endTime < Date.now()) {
-      sender.error({ message: '授权已过期' });
-      return;
-    }
-    if (machineId !== machineIdSync(true)) {
-      sender.error({ message: '授权与当前设备不匹配' });
-      return;
-    }
+    checkLicenseClaims(JSON.parse(result), global.NKGlobal.config.electronAppName);
     sender.success({ code: 200, message: '授权成功' });
   } catch (err) {
     const message = err instanceof Error ? err.message : '授权失败';

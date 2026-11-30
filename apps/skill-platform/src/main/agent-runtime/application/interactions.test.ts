@@ -71,6 +71,16 @@ function question() {
   });
 }
 
+it('persists real checklist updates from the registered task tool', async () => {
+  const tasks = [{ id: 'review', title: '核对投标响应', status: 'running' }];
+  const context = (service as any).brokerContext(runId, active, active.controller.signal);
+  await expect(active.broker.execute('tasks_update', { tasks }, 'tasks-first', context)).resolves.toEqual({ count: 1 });
+  const finished = [{ ...tasks[0], status: 'completed' }];
+  await active.broker.execute('tasks_update', { tasks: finished }, 'tasks-done', context);
+  const updates = store.events(runId).filter((event) => event.payload.kind === 'tasks.updated');
+  expect(updates.map((event) => event.payload.tasks)).toEqual([tasks, finished]);
+});
+
 it('defaults to full access and lets explicit turn permission replace a legacy cached permission', async () => {
   expect(active.input.permissionMode).toBe('danger-full-access');
   expect(store.get('permission:chat')).toBe('danger-full-access');

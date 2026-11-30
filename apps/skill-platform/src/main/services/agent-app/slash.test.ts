@@ -22,6 +22,30 @@ afterEach(async () => {
 });
 
 describe('Agent slash resources', () => {
+  it('keeps same-name resources from distinct project roots stable across root reordering', async () => {
+    const roots = await Promise.all(
+      ['first', 'second'].map(async (label) => {
+        const root = await fs.mkdtemp(path.join(os.tmpdir(), 'momo-tab-'));
+        temporaryRoots.push(root);
+        const dir = path.join(root, '.cursor', 'skills', 'review');
+        await fs.mkdir(dir, { recursive: true });
+        await fs.writeFile(path.join(dir, 'SKILL.md'), '---\nname: review\n---\n' + label);
+        return root;
+      }),
+    );
+    const profile = getAgentAppProfile('cursor')!;
+    const listed = await listAgentAppSlashCommands(profile, roots);
+    expect(listed).toHaveLength(2);
+    expect(new Set(listed.map((item) => item.resourceId)).size).toBe(2);
+    const second = await expandAgentAppSlashContent(
+      profile,
+      [...roots].reverse(),
+      '输入',
+      listed[1],
+    );
+    expect(second?.content).toContain('second');
+    expect(listed[1].label).toBe('review');
+  });
   it('searches nested directories, descriptions and tags without losing the resource hierarchy', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'momo-agent-slash-search-'));
     temporaryRoots.push(root);

@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="momo-template" content="bid-review-v1">
+  <title>标书审查</title>
+  <style>
+    :root { color-scheme: light; --ink: #172a44; --muted: #4e617a; --line: #dbe4f2; --paper: #fff; --blue: #365ab3; --green: #1f7566; --wash: #f2f5fb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.55 'Microsoft YaHei UI', 'Segoe UI', sans-serif; }
+    main { max-width: 900px; margin: auto; padding: clamp(18px, 4vw, 38px); }
+    header { padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+    h1 { margin: 0 0 8px; font: 700 clamp(24px, 5.8vw, 37px)/1.2 'Microsoft YaHei UI', sans-serif; letter-spacing: -.04em; }
+    h2 { margin: 0; font-size: 16px; }
+    p { margin: 0; color: var(--muted); }
+    .steps { display: flex; flex-wrap: wrap; gap: 8px 18px; list-style: none; padding: 0; margin: 18px 0; color: var(--muted); }
+    .steps li { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+    .steps span { display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--line); border-radius: 50%; font: 600 12px 'Consolas', monospace; }
+    .steps [aria-current] { color: var(--blue); font-weight: 700; }
+    .steps [aria-current] span { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .lanes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .lane { display: grid; gap: 10px; align-content: start; border: 1px solid var(--line); border-radius: 13px; padding: 16px; }
+    .lane p, small { font-size: 12px; }
+    .drop { display: grid; gap: 4px; place-items: center; padding: 18px 10px; min-height: 86px; border: 1px dashed #96add4; border-radius: 8px; background: var(--wash); color: var(--blue); cursor: pointer; text-align: center; }
+    .drop:hover, .drop[data-drag] { border-color: var(--blue); background: #e6edfc; }
+    .drop:focus-within, button:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+    .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .drop strong { font-size: 13px; }
+    .files { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+    .files li { display: flex; gap: 8px; align-items: center; justify-content: space-between; color: var(--ink); font-size: 12px; overflow-wrap: anywhere; }
+    button { border: 1px solid var(--line); border-radius: 7px; padding: 7px 12px; background: white; color: var(--ink); cursor: pointer; font: inherit; }
+    button:disabled { opacity: .55; cursor: default; }
+    .remove { flex: none; font-size: 12px; padding: 3px 6px; }
+    .primary { background: var(--blue); border-color: var(--blue); color: white; font-weight: 650; }
+    .actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+    .actions p { flex: 1 1 180px; font-size: 12px; }
+    #checklist { margin-top: 16px; border: 1px solid var(--line); border-radius: 11px; padding: 13px 16px; }
+    #checklist h2 { margin-bottom: 6px; color: var(--green); }
+    #items label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+    #items label small { display: block; margin-top: 3px; color: var(--muted); }
+    #error { margin-top: 12px; padding: 8px 12px; border-left: 3px solid #a94432; background: #fff5f1; color: #923e2d; }
+    [hidden] { display: none !important; }
+    @media (max-width: 520px) { .lanes { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>标书审查</h1>
+      <p>从招标文件提取要求，对照投标响应逐项核验，保留双边原文依据。</p>
+    </header>
+    <ol class="steps" aria-label="审查步骤">
+      <li id="uploadStep" aria-current="step"><span>1</span>选择文件</li>
+      <li id="checkStep"><span>2</span>确认审查项</li>
+      <li><span>3</span>查看审查报告</li>
+    </ol>
+    <div class="lanes">
+      <section class="lane" aria-labelledby="tenderTitle">
+        <h2 id="tenderTitle">招标文件</h2>
+        <p>公告、采购文件及补充条款。用于提取审查依据。</p>
+        <label class="drop" id="tenderDrop">
+          <input id="tender" type="file" accept=".pdf,.docx" multiple aria-label="选择招标文件">
+          <strong>点击或拖入招标文件</strong><small>PDF / DOCX · 最多 5 份</small>
+        </label>
+        <ul class="files" id="tenderFiles"></ul>
+      </section>
+      <section class="lane" aria-labelledby="bidTitle">
+        <h2 id="bidTitle">投标文件</h2>
+        <p>投标响应及证明材料。确认审查项后用于核对。</p>
+        <label class="drop" id="bidDrop">
+          <input id="bid" type="file" accept=".pdf,.docx" multiple aria-label="选择投标文件">
+          <strong>点击或拖入投标文件</strong><small>PDF / DOCX · 最多 5 份</small>
+        </label>
+        <ul class="files" id="bidFiles"></ul>
+      </section>
+    </div>
+    <section id="checklist" hidden>
+      <h2>确认审查项</h2>
+      <p id="unread"></p>
+      <div id="items"></div>
+    </section>
+    <p id="error" role="alert" hidden></p>
+    <footer class="actions">
+      <p id="hint" aria-live="polite">单个文件最多 10 MB，两组总计最多 50 MB。</p>
+      <button id="extract" class="primary" type="button" disabled>提取审查项</button>
+      <button id="review" class="primary" type="button" hidden disabled>开始逐项审查</button>
+    </footer>
+  </main>
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const files = { tender: [], bid: [] };
+    let checklist = [];
+    let busy = false;
+    const showError = (message) => {
+      byId('error').textContent = message;
+      byId('error').hidden = !message;
+    };
+    const chosen = () => checklist.filter((_, i) => byId('item-' + i)?.checked);
+    function update() {
+      const ready = checklist.length > 0;
+      byId('extract').hidden = ready;
+      byId('extract').disabled = busy || !files.tender.length;
+      byId('review').hidden = !ready;
+      byId('review').disabled = busy || !files.tender.length || !files.bid.length || !chosen().length;
+      byId('checklist').hidden = !ready;
+      byId(ready ? 'uploadStep' : 'checkStep').removeAttribute('aria-current');
+      byId(ready ? 'checkStep' : 'uploadStep').setAttribute('aria-current', 'step');
+      byId('hint').textContent = ready
+        ? chosen().length + ' / ' + checklist.length + ' 项已选' + (files.bid.length ? '' : ' · 请添加投标文件')
+        : '单个文件最多 10 MB，两组总计最多 50 MB。';
+    }
+    function renderFiles(role) {
+      const list = byId(role + 'Files');
+      list.replaceChildren(...files[role].map((file, i) => {
+        const row = document.createElement('li');
+        const name = document.createElement('span');
+        name.textContent = file.name;
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'remove';
+        remove.textContent = '移除';
+        remove.setAttribute('aria-label', '移除 ' + file.name);
+        remove.onclick = () => {
+          if (busy) return;
+          files[role].splice(i, 1);
+          if (role === 'tender') checklist = [];
+          renderFiles(role);
+          update();
+        };
+        row.append(name, remove);
+        return row;
+      }));
+    }
+    function addFiles(role, selected) {
+      if (busy || !selected.length) return;
+      if (selected.some((file) => !/\.(pdf|docx)$/i.test(file.name) || file.size > 10 * 1024 * 1024))
+        return showError('请选择不超过 10 MB 的 PDF 或 DOCX 文件。');
+      const next = [...files[role], ...selected];
+      if (next.length > 5) return showError('每组最多添加 5 份文件。');
+      const all = [...next, ...files[role === 'tender' ? 'bid' : 'tender']];
+      if (all.reduce((size, file) => size + file.size, 0) > 50 * 1024 * 1024)
+        return showError('两组文件总大小不能超过 50 MB。');
+      files[role] = next;
+      if (role === 'tender') checklist = [];
+      showError('');
+      renderFiles(role);
+      update();
+    }
+    for (const role of ['tender', 'bid']) {
+      const input = byId(role);
+      const drop = byId(role + 'Drop');
+      input.onchange = () => {
+        addFiles(role, [...input.files]);
+        input.value = '';
+      };
+      drop.ondragover = (event) => { event.preventDefault(); drop.setAttribute('data-drag', ''); };
+      drop.ondragleave = () => drop.removeAttribute('data-drag');
+      drop.ondrop = (event) => {
+        event.preventDefault();
+        drop.removeAttribute('data-drag');
+        addFiles(role, [...event.dataTransfer.files]);
+      };
+    }
+    function renderChecklist(result) {
+      checklist = Array.isArray(result?.checklist)
+        ? result.checklist.filter((item) => typeof item?.requirement === 'string' && item.requirement.trim() && typeof item.source === 'string' && item.source.trim())
+        : [];
+      const unread = Array.isArray(result?.unread) ? result.unread.filter((item) => typeof item === 'string') : [];
+      if (!checklist.length) throw new Error(unread.join('；') || '没有提取到带出处的审查项，请核对招标文件后重试。');
+      byId('unread').textContent = unread.length ? '未覆盖：' + unread.join('；') : '';
+      byId('items').replaceChildren(...checklist.map((item, i) => {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.id = 'item-' + i;
+        input.checked = true;
+        input.onchange = update;
+        const body = document.createElement('span');
+        body.textContent = item.requirement;
+        const source = document.createElement('small');
+        source.textContent = item.source;
+        body.append(source);
+        label.append(input, body);
+        return label;
+      }));
+    }
+    async function run(action, fields, selected) {
+      if (busy) return;
+      busy = true;
+      update();
+      showError('');
+      try {
+        const result = await window.momo.invoke(action, fields, selected);
+        if (action === 'extractRequirements') renderChecklist(result);
+      } catch (error) {
+        showError(error.message || '处理失败，请重试。');
+      } finally {
+        busy = false;
+        update();
+      }
+    }
+    byId('extract').onclick = () => run('extractRequirements', {}, files.tender);
+    byId('review').onclick = () => {
+      const selected = [...files.tender, ...files.bid];
+      const roles = selected.map((file, index) => ({
+        position: index + 1, name: file.name, role: index < files.tender.length ? '招标文件' : '投标文件',
+      }));
+      run('reviewBids', { checklist: chosen(), roles }, selected);
+    };
+  </script>
+</body>
+</html>

@@ -22,8 +22,8 @@ import { buildSharedAiChatServices } from '@renderer/services/aichat';
 import { getRuntimeViewPrompt, projectRuntimeView } from '@renderer/services/aichat/runtime-view';
 import { createChatViewGenerator } from '@renderer/services/aichat/view-generation';
 import {
-  openChatArtifactFile,
   openChatBrowser,
+  openChatSourceFile,
   openChatWorkspaceFile,
 } from '@renderer/services/chat/workspace-panel';
 import { useSettingsStore } from '@renderer/store';
@@ -109,7 +109,7 @@ export function ChatModuleProvider({ children }: IProps) {
           <RuntimeArtifactCard
             artifact={artifact}
             sourceRef={sourceRef}
-            onOpen={openChatArtifactFile}
+            onOpen={openChatSourceFile}
             onSave={() => {
               void window.api.agentRuntime
                 .saveArtifact(artifact.id)

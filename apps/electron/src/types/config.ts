@@ -1,3 +1,5 @@
+import type { BrowserWindowConstructorOptions } from 'electron';
+
 /** appConf.cjs 中 server.proxyRoutes 单项 */
 export interface IAppConfigProxyRoute {
   target: string;
@@ -23,9 +25,7 @@ export interface IAppConfigServer {
 }
 
 /** appConf.cjs 中 browserWindow 段 */
-export interface IAppConfigBrowserWindow {
-  width?: number;
-}
+export type IAppConfigBrowserWindow = BrowserWindowConstructorOptions;
 
 /** 与 apps/electron/appConf.cjs 结构一致的桌面应用配置 */
 export interface IAppConfig {

@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { getServerConfig } from './config';
 import { SYSTEM_API_PREFIX } from './constant';
+import { isWin } from './env';
 import { getStaticPath } from './path';
 
 function getFolderAllFiles(dirPath: string, arrayOfFiles: string[]) {
@@ -21,29 +22,21 @@ function getFolderAllFiles(dirPath: string, arrayOfFiles: string[]) {
  * 解析应用静态资源目录下的图标路径（存在则返回，否则尝试备用名）
  */
 function getSystemLogo(): string | undefined {
-  const faviconPng = path.join(getStaticPath(), 'favicon.png');
-  const logoPng = path.join(getStaticPath(), 'logo.png');
-  let systemLogo: string | undefined = undefined;
-  const existFaviconPng = fs.existsSync(faviconPng);
-  const existLogoPng = fs.existsSync(logoPng);
-  if (existFaviconPng || existLogoPng) {
-    if (existFaviconPng) {
-      systemLogo = faviconPng;
-    } else {
-      systemLogo = logoPng;
-    }
-  } else {
-    try {
-      const momoServerPath = require.resolve('@momo/server');
-      const momoServerIcon = path.join(momoServerPath, '../assets/favicon.png');
-      if (fs.existsSync(momoServerIcon)) {
-        systemLogo = momoServerIcon;
-      }
-    } catch {
-      // Consumer apps bundle @momo/server and provide their own static icon.
-    }
+  const staticDir = getStaticPath();
+  const names = isWin ? ['favicon.ico', 'favicon.png', 'logo.png'] : ['favicon.png', 'logo.png'];
+  for (const name of names) {
+    const icon = path.join(staticDir, name);
+    if (fs.existsSync(icon)) return icon;
   }
-  return systemLogo;
+  try {
+    const momoServerPath = require.resolve('@momo/server');
+    const momoServerIcon = path.join(momoServerPath, '../assets/favIcon.png');
+    if (fs.existsSync(momoServerIcon)) {
+      return momoServerIcon;
+    }
+  } catch {
+    // Consumer apps bundle @momo/server and provide their own static icon.
+  }
 }
 
 const getUploadUrl = () =>

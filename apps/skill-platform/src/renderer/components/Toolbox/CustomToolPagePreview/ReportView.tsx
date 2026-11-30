@@ -1,9 +1,9 @@
 import type { ToolReport } from '@/shared/tool-page';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { FilePreviewView } from '../CustomToolOpenUIPreview/WorkspaceComponents';
 import styles from './index.module.less';
 
-export function ReportView({ report }: { report: ToolReport }) {
+export function ReportView({ report, actions }: { report: ToolReport; actions?: ReactNode }) {
   const [selected, setSelected] = useState('');
   const [groups, setGroups] = useState<Record<string, string>>({});
   const section = report.sections.find((item) => item.id === selected) || report.sections[0];
@@ -11,8 +11,10 @@ export function ReportView({ report }: { report: ToolReport }) {
   return (
     <article className={styles.report}>
       <header className={styles.reportHeading}>
-        <span>分析报告</span>
-        <h1>{report.title}</h1>
+        <div className={styles.reportTitle}>
+          <h1>{report.title}</h1>
+          {actions && <div className={styles.toolbar}>{actions}</div>}
+        </div>
         <p>{report.summary}</p>
       </header>
       <nav className={styles.tabs} aria-label='报告章节'>

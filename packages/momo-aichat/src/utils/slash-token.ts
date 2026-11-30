@@ -65,7 +65,10 @@ export function parseSlashInvocationToken(token: string): ISlashInvocation | nul
 }
 
 export function getSlashInvocationLabel(invocation: ISlashInvocation): string {
-  return (invocation.label || invocation.command.replace(/^\//, '')).trim();
+  const label = (invocation.label || invocation.command.replace(/^\//, '')).trim();
+  return invocation.kind === 'skill' && invocation.scope === 'project'
+    ? label.replace(/^\/+/, '')
+    : label;
 }
 
 export function slashInvocationToSurfaceText(invocation: ISlashInvocation): string {

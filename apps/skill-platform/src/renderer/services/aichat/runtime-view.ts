@@ -1,6 +1,9 @@
 import type { IChatGeneratedView } from '@momo/aichat';
 import { openuiPrompt, validateGeneratedView } from '@renderer/services/custom-tool/generation';
-import { normalizeOpenuiSource } from '@renderer/services/custom-tool/openui-source';
+import {
+  normalizeOpenuiSource,
+  recoverOpenuiFormButtons,
+} from '@renderer/services/custom-tool/openui-source';
 
 const OPENUI_BLOCK = /^```openui[^\S\r\n]*\r?\n([\s\S]*?)(?:^```[^\S\r\n]*$|$(?![\s\S]))/gm;
 
@@ -21,15 +24,22 @@ export function projectRuntimeView(
   streaming: boolean,
 ): IChatGeneratedView | undefined {
   const blocks = [...content.matchAll(OPENUI_BLOCK)];
-  const source = normalizeOpenuiSource(
+  let source = normalizeOpenuiSource(
     blocks.at(-1)?.[1]?.trim() ?? (/^root\s*=/.test(content.trim()) ? content.trim() : ''),
   );
   if (!source) return undefined;
-  const error = !streaming
+  let error = !streaming
     ? blocks.length > 1
       ? '请仅输出一个界面代码块'
       : validateGeneratedView(source, 'openui')
     : null;
+  if (error && blocks.length <= 1) {
+    const recovered = recoverOpenuiFormButtons(source);
+    if (recovered !== source) {
+      source = recovered;
+      error = null;
+    }
+  }
   return {
     kind: 'openui',
     content: source,

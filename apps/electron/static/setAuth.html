@@ -16,7 +16,7 @@
           sans-serif;
         background: #f5f7fa;
         color: #202124;
-        min-height: 100vh;
+        min-height: calc(100vh - var(--momo-titlebar-height, 0px));
         display: flex;
         align-items: center;
         justify-content: center;
@@ -85,8 +85,10 @@
   <body>
     <div class="panel">
       <h1>生成授权码</h1>
-      <label>用户设备标识</label>
+      <label for="machineId">用户设备标识（选填）</label>
       <input id="machineId" type="text" placeholder="粘贴用户的 Machine ID" />
+      <label for="appName">应用名称（选填）</label>
+      <input id="appName" type="text" placeholder="填写 appConf.cjs 中的 appName" />
       <label>授权时间段</label>
       <div class="row">
         <div style="flex: 1">
@@ -149,10 +151,6 @@
         messageEl.textContent = '';
         output.value = '';
         const machineId = document.getElementById('machineId').value.trim();
-        if (!machineId) {
-          messageEl.textContent = '请填写用户设备标识';
-          return;
-        }
         const startMs = new Date(startInput.value).getTime();
         const endMs = new Date(endInput.value).getTime();
         if (!startMs || !endMs || endMs <= startMs) {
@@ -164,11 +162,16 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              machineId: machineId,
+              machineId,
+              appName: document.getElementById('appName').value.trim(),
               startTime: startMs,
               endTime: endMs,
             }),
           });
+          if (!res.ok) {
+            messageEl.textContent = (await res.text()) || '生成授权码失败';
+            return;
+          }
           const json = await res.json();
           const body = unwrapBody(json);
           if (body.code === 200 && body.data) {

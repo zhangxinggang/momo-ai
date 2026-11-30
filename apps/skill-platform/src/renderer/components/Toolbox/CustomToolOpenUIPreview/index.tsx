@@ -28,7 +28,7 @@ import {
   useState,
   type MouseEvent,
 } from 'react';
-import { ExportDocxSurfaceProvider, ExportDocxView } from './ExportDocxView';
+import { ExportDocxSurfaceProvider, ExportDocxView, ReportExportToolbar } from './ExportDocxView';
 import { GeneratedMarkdown } from './GeneratedMarkdown';
 
 import { AgentTaskView } from './AgentTaskView';
@@ -299,6 +299,8 @@ export function CustomToolOpenUIPreview({
   const submittingRef = useRef(false);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const [exportToolbar, setExportToolbar] = useState<HTMLDivElement | null>(null);
+  const inheritedToolbar = useContext(ReportExportToolbar);
+  const externalToolbar = hostExportToolbar === undefined ? inheritedToolbar : hostExportToolbar;
   const light =
     presentation === 'chat' || /^\s*root\s*=\s*(?:AgentTask|FileTask)\s*\(/.test(content);
   const taskKey = useMemo(() => {
@@ -382,7 +384,7 @@ export function CustomToolOpenUIPreview({
           <ViewSourcesContext.Provider value={sourceRefs}>
             <ViewFileSelectionContext.Provider value={selectFiles}>
               <div className={`${styles.preview} ${light ? styles.chat : ''}`} aria-label={title}>
-                {hostExportToolbar === undefined && (
+                {externalToolbar === undefined && (
                   <div
                     className={styles.exportToolbar}
                     ref={setExportToolbar}
@@ -412,9 +414,7 @@ export function CustomToolOpenUIPreview({
                         source={content}
                         components={components}
                         sourceRefs={sourceRefs}
-                        toolbar={
-                          hostExportToolbar === undefined ? exportToolbar : hostExportToolbar
-                        }
+                        toolbar={externalToolbar === undefined ? exportToolbar : externalToolbar}
                         disabled={Boolean(streaming || busy || submitting)}>
                         <Renderer
                           response={normalizeOpenuiSource(content)}

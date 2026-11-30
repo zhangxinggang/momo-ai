@@ -9,6 +9,7 @@ import {
   type IChatAttachmentMeta,
   type IChatMessage,
 } from '../../types/chat';
+import type { IChatSourceRef } from '../../types/source';
 import { ChatAttachmentIcon } from '../../utils/attachment-icon';
 import { downloadChatTurnExport } from '../../utils/chat-export';
 import { resolveResponseTime } from '../../utils/chat-stats';
@@ -33,6 +34,8 @@ export interface IProps {
   hideWelcome?: boolean;
   /** 用户发送消息成功后回调 */
   onAfterSend?: () => void;
+  /** Open an uploaded file from its stored original. */
+  onOpenAttachment?: (sourceRef: IChatSourceRef) => void;
   placeholder?: string;
   /** MdPreview 明暗主题 */
   theme?: 'light' | 'dark';
@@ -53,6 +56,7 @@ export const AiChatView: React.FC<IProps> = ({
   onInputChange,
   hideWelcome = false,
   onAfterSend,
+  onOpenAttachment,
   placeholder = '输入您的消息...',
   theme = 'light',
   previewTheme = 'cyanosis',
@@ -820,24 +824,33 @@ export const AiChatView: React.FC<IProps> = ({
                       <div className='mt-2 space-y-2'>
                         {message.attachments.map((att) => {
                           const extLower = (att.ext || '').toLowerCase();
+                          const sourceRef = att.sourceRef;
+                          const open =
+                            sourceRef && sourceRef.originalAvailable !== false && onOpenAttachment
+                              ? () => onOpenAttachment(sourceRef)
+                              : undefined;
+                          const AttachmentCard = open ? 'button' : 'div';
                           return (
-                            <div
+                            <AttachmentCard
                               key={att.id}
-                              className='border-surface bg-panel text-foreground flex min-w-0 items-center gap-2 rounded border p-2'>
+                              type={open ? 'button' : undefined}
+                              aria-label={open ? `预览 ${att.name}` : undefined}
+                              onClick={open}
+                              className={`border-surface bg-panel text-foreground flex w-full min-w-0 items-center gap-2 rounded border p-2 text-left ${open ? 'cursor-pointer hover:border-blue-500 focus-visible:outline' : ''}`}>
                               <ChatAttachmentIcon
                                 ext={extLower}
                                 className='shrink-0 text-blue-500'
                                 size={16}
                               />
-                              <div className='min-w-0 text-xs text-gray-500'>
-                                <div className='line-clamp-2 break-all' title={att.name}>
+                              <span className='min-w-0 text-xs text-gray-500'>
+                                <span className='line-clamp-2 break-all' title={att.name}>
                                   {att.name}
-                                </div>
-                                <div>
+                                </span>
+                                <span className='block'>
                                   {att.ext.toUpperCase()} · {formatSize(att.size)}
-                                </div>
-                              </div>
-                            </div>
+                                </span>
+                              </span>
+                            </AttachmentCard>
                           );
                         })}
                       </div>
@@ -910,11 +923,13 @@ export const AiChatView: React.FC<IProps> = ({
               mime: a.mime,
               ext: a.ext,
               snippet: a.snippet,
+              sourceRef: a.sourceRef,
               charCount: a.text ? a.text.length : undefined,
             }))}
             isUploading={isUploading}
             progressMap={progressMap}
             onAttachFiles={handleAttachFiles}
+            onOpenAttachment={onOpenAttachment}
             onRemoveAttachment={handleRemoveAttachment}
           />
         </div>

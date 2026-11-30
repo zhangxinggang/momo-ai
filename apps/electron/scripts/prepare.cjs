@@ -63,7 +63,7 @@ async function compileSystemServerRoutes() {
       platform: 'node',
       target: 'node20',
     });
-    const outPath = path.join(systemServerOutDir, fileName.replace(/\.ts$/, '.js'));
+    const outPath = path.join(systemServerOutDir, fileName.replace(/\.ts$/, '.cjs'));
     fs.writeFileSync(outPath, result.code);
   }
 }

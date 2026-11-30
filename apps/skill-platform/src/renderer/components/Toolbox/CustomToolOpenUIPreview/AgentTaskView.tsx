@@ -110,6 +110,7 @@ export function AgentTaskView({
           modelId: model.id,
           sources: previous.sources || [],
           instruction: String(props.instruction || ''),
+          modelAction: true,
           submission,
           skill: typeof props.skill === 'string' ? props.skill : undefined,
           signal: controller.signal,

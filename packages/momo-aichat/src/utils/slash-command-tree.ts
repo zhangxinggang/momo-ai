@@ -22,6 +22,16 @@ export type SlashCommandTreeNode =
     }
   | { type: 'item'; key: string; item: ISlashCommandItem; index: number };
 
+export function slashRootKey(item: ISlashCommandItem): string {
+  if (item.scope === 'application') return 'application-skills';
+  return [
+    item.agentAppId || '',
+    item.scope,
+    item.kind,
+    ...(item.rootPath ? [item.rootPath] : []),
+  ].join(':');
+}
+
 /** 搜索只裁剪叶子，来源及原始目录层级不随查询变化。 */
 export function buildSlashCommandTree(items: ISlashCommandItem[]): {
   tree: SlashCommandTreeNode[];
@@ -30,10 +40,7 @@ export function buildSlashCommandTree(items: ISlashCommandItem[]): {
   const tree: SlashCommandTreeNode[] = [];
   const branches = new Map<string, Extract<SlashCommandTreeNode, { children: unknown }>>();
   for (const [index, item] of items.entries()) {
-    const groupKey =
-      item.scope === 'application'
-        ? 'application-skills'
-        : `${item.agentAppId ?? ''}:${item.scope}:${item.kind}`;
+    const groupKey = slashRootKey(item);
     let group = branches.get(groupKey);
     if (!group) {
       group = {
@@ -42,7 +49,8 @@ export function buildSlashCommandTree(items: ISlashCommandItem[]): {
         label:
           item.scope === 'application'
             ? 'momo-ai 技能'
-            : `${item.agentAppName || 'Agent'} ${item.scope === 'project' ? '项目' : '全局'}${item.kind === 'skill' ? '技能' : '命令'}`,
+            : item.rootPath ||
+              `${item.agentAppName || 'Agent'} ${item.scope === 'project' ? '项目' : '全局'}${item.kind === 'skill' ? '技能' : '命令'}`,
         children: [],
       };
       branches.set(groupKey, group);

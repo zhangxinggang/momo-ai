@@ -1,11 +1,29 @@
+import { createParser } from '@openuidev/react-lang';
 import { momoOpenuiLibrary } from './openui-library';
 
 type Definition = { properties?: Record<string, { enum?: unknown[] }> };
-const definitions =
-  (momoOpenuiLibrary.toJSONSchema() as { $defs?: Record<string, Definition> }).$defs ?? {};
+const schema = momoOpenuiLibrary.toJSONSchema();
+const definitions = (schema as { $defs?: Record<string, Definition> }).$defs ?? {};
 
 /** Models sometimes emit Python-style named arguments; OpenUI only accepts positional ones. */
 export function normalizeOpenuiSource(source: string): string {
+  return normalize(source);
+}
+
+/** Keep valid form fields when the model omitted the button group. */
+export function recoverOpenuiFormButtons(source: string): string {
+  if (!/^root\s*=/.test(source) || !/\bForm\s*\(/.test(source)) return source;
+  const original = createParser(schema).parse(source);
+  if (!original.meta.unresolved.length && !original.meta.errors.length) return source;
+  const candidate = normalize(source, new Set(original.meta.unresolved));
+  if (candidate === source) return source;
+  const repaired = createParser(schema).parse(candidate);
+  return repaired.root && !repaired.meta.unresolved.length && !repaired.meta.errors.length
+    ? candidate
+    : source;
+}
+
+function normalize(source: string, unresolved?: ReadonlySet<string>): string {
   const quotedEnd = (text: string, start: number) => {
     const quote = text[start];
     for (let i = start + 1; i < text.length; i++) {
@@ -30,7 +48,7 @@ export function normalizeOpenuiSource(source: string): string {
     if (body.slice(start).trim()) parts.push(body.slice(start).trim());
     return parts;
   };
-  const normalize = (text: string): string => {
+  const normalizeCalls = (text: string): string => {
     let output = '';
     for (let i = 0; i < text.length; ) {
       if (text[i] === '"' || text[i] === "'") {
@@ -62,11 +80,23 @@ export function normalizeOpenuiSource(source: string): string {
       }
       // Preserve unfinished streaming content until the closing parenthesis arrives.
       if (depth) return output + text.slice(i);
-      const body = normalize(text.slice(start, end));
+      const body = normalizeCalls(text.slice(start, end));
       const args = splitArguments(body);
       const properties = definitions[name]?.properties;
       const keys = Object.keys(properties ?? {});
       const named = args.map((arg) => /^(\w+)\s*[:=]\s*([\s\S]+)$/.exec(arg));
+      if (
+        unresolved &&
+        name === 'Form' &&
+        keys[1] === 'buttons' &&
+        !named.some(Boolean) &&
+        (args[1] === 'null' || unresolved.has(args[1]))
+      ) {
+        args[1] = 'Buttons([])';
+        output += `${name}(${args.join(', ')})`;
+        i = end + 1;
+        continue;
+      }
       if (
         name === 'Stack' &&
         named.some(
@@ -129,5 +159,5 @@ export function normalizeOpenuiSource(source: string): string {
     }
     return output;
   };
-  return normalize(source);
+  return normalizeCalls(source);
 }

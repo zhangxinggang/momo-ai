@@ -17,14 +17,14 @@
     "electron:build:linux": "pnpm run prod && electron-builder --config ./scripts/build/electron-builder-linux-mac.json --publish always",
     "electron:build:linux:license": "cross-env REQUIRE_LICENSE=true pnpm run electron:build:linux",
     "electron:build:snap": "pnpm run prod && electron-builder --config ./scripts/build/electron-builder-snap.json --publish never",
-    "electron:build:win": "pnpm run prod && electron-builder --config ./scripts/build/electron-builder-win.json --publish never",
+    "electron:build:win": "pnpm run prod && pnpm exec electron-builder --config ./scripts/build/electron-builder-win.json --publish never",
     "electron:build:win:license": "cross-env REQUIRE_LICENSE=true pnpm run electron:build:win",
-    "electron:build:win-arm64": "pnpm run prod && electron-builder --config ./scripts/build/electron-builder-win-arm64.json --publish never",
+    "electron:build:win-arm64": "pnpm run prod && pnpm exec electron-builder --config ./scripts/build/electron-builder-win-arm64.json --publish never",
     "electron:build:win-arm64:license": "cross-env REQUIRE_LICENSE=true pnpm run electron:build:win-arm64",
     "electron:dev": "node ./scripts/dev.cjs",
     "electron:dev:license": "cross-env REQUIRE_LICENSE=true pnpm run electron:dev",
     "electron:dev:set-auth": "cross-env NODE_ENV=development ELECTRON_DEV_SET_AUTH=true pnpm run electron:dev",
-    "prod": "node ./scripts/prod.cjs",
+    "prod": "pnpm --filter @momo/server run build && node ./scripts/prod.cjs",
     "test": "node --test scripts/tests/*.test.cjs"
   },
   "dependencies": {
@@ -40,7 +40,7 @@
   "devDependencies": {
     "cross-env": "^7.0.3",
     "electron": "39.8.2",
-    "electron-builder": "26.9.0",
+    "electron-builder": "26.18.1",
     "vite": "^7.1.5"
   },
   "packageManager": "pnpm@10.33.2"

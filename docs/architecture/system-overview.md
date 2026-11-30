@@ -31,6 +31,8 @@ flowchart LR
     Main --> KbService
     KbService -->|初始化完成后 RPC| KbWorker
     Main --> EditorServer
+    Main -->|model.generate| FormModel[配置的对话模型 / 单次生成]
+    Main -->|browser.capture| Guest[已绑定的右侧网页 / REA]
     Window[系统窗口全屏]
     Main -->|窗口控制 IPC| Window
     Window -->|全屏状态事件| Renderer
@@ -182,7 +184,10 @@ flowchart LR
   end
 
   MainChat --> ChatState["@momo/aichat<br/>会话、模型与上下文状态"]
-  ChatState -->|未调用 Skill 或 Command 的界面模式| ProtocolStream
+  ChatState -->|未调用 Skill 或 Command 的通用界面请求| ProtocolStream
+  ChatState -->|创建标书审查工具| BidReview[内置标书审查页面]
+  BidReview --> ViewHistory
+  BidReview -->|真实文件与审查项| RuntimePort
   ProtocolStream -->|每轮界面快照| ViewHistory[完整聊天列表 / 既有会话持久化]
   NoteComposer --> ScopedSession[单轮独立会话<br/>一次用户任务一个 sessionId]
   ToolComposer --> ProtocolStream[无 tools 的页面生成流<br/>工具 HTML / 聊天 OpenUI]
@@ -197,6 +202,10 @@ flowchart LR
   RuntimePort --> IPC[Preload / IPC]
   IPC --> Service[ChatApplicationService]
   Service --> Store[(SQLite 会话、运行与事件)]
+  Store -->|待办、产物、技能与工具调用| Monitor[右侧任务监控]
+  MainChat --> Monitor
+  Monitor -->|编辑资源| ResourceEditors[技能编辑器 / 工具箱 / MCP 设置]
+  Monitor -->|切换模型并重试原任务| ChatState
   Service --> Process[HarnessProcess]
   Process --> Runner[Harness Runner]
   Runner --> Agent[Agent / LLM / 工具]
@@ -317,3 +326,5 @@ flowchart LR
 AI 对话的代码执行和生成文件统一使用既有 `temp/<sessionId>`；生成文档经 artifact.create 注册后以真实 sourceRef 进入 momo-file-editor，见 [Harness 集成](./ai-chat-harness-integration-design.md)。界面模式隐藏文件修改统计和记录；标书分析以全宽 Tabs 展示，只有模板 Tab 预览截取的 Word，见 [标书解析技能](./tender-document-parser-skill.md)。自定义工具的全屏控制位于内容区内，悬停显示，全屏时隐藏顶部标题和编辑控件。
 
 通用工具的表单与文件输入经共享 Harness 执行，创建类技能在工具箱完成采集、生成、校验与保存。新建工具使用 HTML 页面与独立动作配置，执行返回结构化报告或普通 JSON，通用宿主负责后台任务与完整 Word 导出；详见 [自定义页面](./custom-tool-pages.md)、[兼容交互工具任务](./interactive-tool-tasks.md) 与 [REA 网页证据](./rea-page-rebuild.md)。
+
+界面业务表单与 Agent 工具目录中的模型调用共享主进程执行入口。聊天界面可保存为工具箱模板。REA 桌面采集绑定到工作区浏览器当前页面。[模型调用与工具目录](./custom-tool-pages.md) · [REA 页面采集](./rea-page-rebuild.md)

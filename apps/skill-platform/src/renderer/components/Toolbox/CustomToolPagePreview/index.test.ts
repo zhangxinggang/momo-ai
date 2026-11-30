@@ -35,7 +35,8 @@ it('runs a declared page operation, continues through unmount, restores the comp
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   useToolTaskStore.setState({ tasks: {} });
   const host = document.createElement('div');
-  document.body.append(host);
+  const exportToolbar = document.createElement('div');
+  document.body.append(host, exportToolbar);
   let root = createRoot(host),
     finish!: (result: any) => void;
   mocks.execute.mockImplementation(async (args) => {
@@ -47,6 +48,7 @@ it('runs a declared page operation, continues through unmount, restores the comp
   const props = {
     toolId: 'example',
     title: '采购分析',
+    exportToolbar,
     content: '<html><body>文件上传</body></html>',
     actions: {
       analyze: {
@@ -100,15 +102,16 @@ it('runs a declared page operation, continues through unmount, restores the comp
     root = createRoot(host);
     await act(async () => root.render(createElement(CustomToolPagePreview, props)));
     expect(host.textContent).toContain('原文件中的内容');
-    const download = [...host.querySelectorAll('button')].find((button) =>
-      button.textContent?.includes('导出完整报告'),
-    )!;
-    expect(download.closest('article')).toBeNull();
+    expect([...exportToolbar.querySelectorAll('button')].map((button) => button.textContent?.trim())).toEqual([
+      '历史报告', '导出 Word',
+    ]);
+    expect(host.textContent).not.toContain('导出 Word');
     expect(mocks.execute).toHaveBeenCalledTimes(1);
     expect(host.textContent).not.toMatch(/openui|schema/i);
   } finally {
     await act(async () => root.unmount());
     host.remove();
+    exportToolbar.remove();
     vi.unstubAllGlobals();
   }
 });

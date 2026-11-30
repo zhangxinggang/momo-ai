@@ -307,3 +307,25 @@
     transition: none;
   }
 }
+
+.compact {
+  .skill-filter-panel {
+    flex-wrap: nowrap;
+  }
+  .skill-filter-tags {
+    order: 0;
+    width: auto;
+  }
+  .skill-filter-search {
+    order: 1;
+    min-width: 0;
+    flex: 0 1 32%;
+  }
+  .skill-tag-filter-track {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .skill-filter-divider {
+    display: none;
+  }
+}

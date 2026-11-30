@@ -73,6 +73,12 @@ export const toolPageActionsSchema = z
         .array(z.object({ id: name, title: z.string().min(1).max(200) }))
         .max(100)
         .optional(),
+      /** Require the first column of the given section to cover every submitted list entry. */
+      checklistCoverage: z.object({
+        field: name,
+        label: name,
+        section: name,
+      }).optional(),
     }),
   )
   .refine((value) => Object.keys(value).length <= 20, '页面操作不能超过 20 个');
@@ -151,9 +157,34 @@ export function toolResultPrompt(action: ToolPageAction): string {
     action.requiredSections
       ? `sections 必须按此顺序包含以下 id/title，未涉及的章节使用 groups: [] 和准确 emptyMessage：${JSON.stringify(action.requiredSections)}`
       : '',
+    action.checklistCoverage
+      ? `章节 ${action.checklistCoverage.section} 的表格第一列逐字保留 fields.${action.checklistCoverage.field} 中的每个 ${action.checklistCoverage.label}，每个输入条目恰好对应一行。未找到响应的也保留该行。`
+      : '',
     '表格 rows[].cells 仅放业务内容，rows[].source 独立保存文件名、页码或段落位置和原文摘录。file.sourceId 只能使用附件或 artifact_create 返回的 sourceRef.sourceId。不要编造事实或产物。',
     '大型报告不要在最终回复重复输出全文：将完整结果 JSON 写入会话 temp 目录，使用 artifact_create 注册，然后最终只返回 {"resultSourceId":"返回的真实 sourceRef.sourceId"}。宿主读取并校验该产物，保证全部章节和表格完整。',
   ]
     .filter(Boolean)
     .join('\n\n');
+}
+
+export function verifyChecklistCoverage(
+  report: ToolReport,
+  action: ToolPageAction,
+  fields: Record<string, unknown>,
+): void {
+  const coverage = action.checklistCoverage;
+  if (!coverage) return;
+  const expected = fields[coverage.field];
+  if (!Array.isArray(expected) || !expected.length)
+    throw new Error('请先确认至少一个待核对的条目');
+  const section = report.sections.find((item) => item.id === coverage.section);
+  const actual = section?.groups.flatMap((group) =>
+    group.blocks.flatMap((block) => block.type === 'table' ? block.rows.map((row) => row.cells[0]) : []),
+  ) ?? [];
+  const labels = expected.map((item) => item?.[coverage.label]);
+  if (
+    labels.some((label) => typeof label !== 'string' || !label.trim()) ||
+    JSON.stringify([...labels].sort()) !== JSON.stringify([...actual].sort())
+  )
+    throw new Error('报告没有逐项覆盖已选条目，请重试');
 }

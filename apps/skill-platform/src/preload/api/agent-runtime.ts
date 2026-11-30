@@ -14,9 +14,17 @@ import { ipcRenderer } from 'electron';
 const invoke = (method: string, input?: unknown) =>
   ipcRenderer.invoke(AGENT_CHANNEL, method, input);
 export const agentRuntimeApi = {
+  generateModel: (input: {
+    id: string;
+    modelId: string;
+    instruction: string;
+    input: string;
+  }): Promise<{ content: string }> => invoke('generateModel', input),
+  cancelModel: (id: string) => invoke('cancelModel', { id }),
   describe: () => invoke('describe'),
   listAgents: (sessionId?: string) => invoke('listAgents', { sessionId }),
-  startTurn: (input: RuntimeTurnInput) => invoke('startTurn', input),
+  startTurn: (input: RuntimeTurnInput, browser?: { guestId: number; url: string }) =>
+    ipcRenderer.invoke(AGENT_CHANNEL, 'startTurn', input, browser),
   controlGoal: (sessionId: string, action: 'pause' | 'clear'): Promise<void> =>
     invoke('controlGoal', { sessionId, action }),
   exportSession: (sessionId: string): Promise<Record<string, unknown>> =>

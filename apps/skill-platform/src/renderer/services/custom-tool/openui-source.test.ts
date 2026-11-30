@@ -2,7 +2,7 @@ import { createParser } from '@openuidev/react-lang';
 import { describe, expect, it } from 'vitest';
 import { projectRuntimeView } from '../aichat/runtime-view';
 import { momoOpenuiLibrary } from './openui-library';
-import { normalizeOpenuiSource } from './openui-source';
+import { normalizeOpenuiSource, recoverOpenuiFormButtons } from './openui-source';
 
 describe('Stack wrap position recovery', () => {
   it.each([
@@ -37,5 +37,30 @@ describe('Stack wrap position recovery', () => {
     'root = Stack([missing], "row", "s", true)',
   ])('keeps ambiguous values and missing content invalid: %s', (source) => {
     expect(projectRuntimeView(source, false)?.status).toBe('error');
+  });
+});
+
+describe('missing form button group recovery', () => {
+  const field = '\nfield = FormControl("审阅意见", Input("comment", "填写意见"))';
+
+  it.each(['reviewButtons', 'null', 'fields=[field]'])('keeps fields when buttons are %s', (buttons) => {
+    const form = buttons.startsWith('fields=')
+      ? `Form("review", ${buttons})`
+      : `Form("review", ${buttons}, [field])`;
+    const source = `root = ${form}${field}`;
+    expect(projectRuntimeView(source, true)?.content).not.toContain('Buttons([])');
+    expect(projectRuntimeView(source, false)).toMatchObject({
+      status: 'complete',
+      content: `root = Form("review", Buttons([]), [field])${field}`,
+    });
+  });
+
+  it.each([
+    `root = Form("review", reviewButtons, [field])${field}\nreviewButtons = Buttons([Button("提交")])`,
+    `root = Form("review", reviewButtons, [field])${field}\nreviewButtons = null`,
+    'root = Form("review", reviewButtons, [missingField])',
+    'root = Stack([Form("review", reviewButtons, []), reviewButtons])',
+  ])('preserves explicit definitions and unrelated errors', (source) => {
+    expect(recoverOpenuiFormButtons(source)).toBe(source);
   });
 });

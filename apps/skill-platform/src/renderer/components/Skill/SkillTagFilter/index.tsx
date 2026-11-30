@@ -6,6 +6,9 @@ import { useEffect, useRef } from 'react';
 import styles from './index.module.less';
 
 interface IProps {
+  compact?: boolean;
+  systemSelected?: boolean;
+  onSelectSystem?: () => void;
   tags: string[];
   activeTag: string | null;
   onSearchChange: (query: string) => void;
@@ -20,6 +23,9 @@ interface IProps {
 /** 技能列表的搜索与标签索引栏。 */
 export function SkillTagFilter({
   tags,
+  compact,
+  systemSelected,
+  onSelectSystem,
   activeTag,
   onSearchChange,
   onSelectAll,
@@ -29,7 +35,7 @@ export function SkillTagFilter({
   searchPlaceholder = '搜索技能名称、描述或标签',
   searchQuery,
 }: IProps) {
-  const isAllSelected = activeTag === null;
+  const isAllSelected = activeTag === null && !systemSelected;
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -39,7 +45,9 @@ export function SkillTagFilter({
   }, []);
 
   return (
-    <section aria-label='技能搜索与标签过滤' className={styles['skill-tag-filter']}>
+    <section
+      aria-label='技能搜索与标签过滤'
+      className={clsx(styles['skill-tag-filter'], compact && styles.compact)}>
       <div className={clsx('app-wallpaper-panel-strong', styles['skill-filter-panel'])}>
         <div className={styles['skill-filter-search']} role='search'>
           <SearchIcon aria-hidden='true' className={styles['skill-filter-search-icon']} />
@@ -80,10 +88,12 @@ export function SkillTagFilter({
         <div aria-hidden='true' className={styles['skill-filter-divider']} />
 
         <div className={styles['skill-filter-tags']}>
-          <div className={styles['skill-filter-tags-label']}>
-            <TagsIcon aria-hidden='true' className='h-3.5 w-3.5' />
-            <span>{'标签'}</span>
-          </div>
+          {!compact && (
+            <div className={styles['skill-filter-tags-label']}>
+              <TagsIcon aria-hidden='true' className='h-3.5 w-3.5' />
+              <span>{'标签'}</span>
+            </div>
+          )}
           <div
             aria-label='按标签筛选技能'
             className={styles['skill-tag-filter-track']}
@@ -99,6 +109,18 @@ export function SkillTagFilter({
               type='button'>
               <span className={styles['skill-tag-filter-chip-label']}>{'全部'}</span>
             </button>
+            {compact && (
+              <button
+                type='button'
+                aria-pressed={systemSelected}
+                onClick={onSelectSystem}
+                className={clsx(
+                  styles['skill-tag-filter-chip'],
+                  systemSelected && styles['skill-tag-filter-chip--active'],
+                )}>
+                系统
+              </button>
+            )}
             {tags.map((tag) => {
               const isActive = activeTag === tag;
               return (
@@ -119,16 +141,18 @@ export function SkillTagFilter({
           </div>
         </div>
 
-        <Tooltip title='标签管理'>
-          <button
-            aria-label='标签管理'
-            className={styles['skill-tag-filter-manage']}
-            onClick={onManageTags}
-            type='button'>
-            <SettingsIcon className='h-3.5 w-3.5' />
-            <span className={styles['skill-tag-filter-manage-label']}>{'管理标签'}</span>
-          </button>
-        </Tooltip>
+        {!compact && (
+          <Tooltip title='标签管理'>
+            <button
+              aria-label='标签管理'
+              className={styles['skill-tag-filter-manage']}
+              onClick={onManageTags}
+              type='button'>
+              <SettingsIcon className='h-3.5 w-3.5' />
+              <span className={styles['skill-tag-filter-manage-label']}>{'管理标签'}</span>
+            </button>
+          </Tooltip>
+        )}
       </div>
     </section>
   );

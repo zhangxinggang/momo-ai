@@ -8,6 +8,7 @@
   },
   "npmRebuild": false,
   "win": {
+    "icon": "static/favicon.ico",
     "target": [
       {
         "target": "nsis",

@@ -12,8 +12,9 @@ import {
 import { taskSources } from '@renderer/services/custom-tool/tool-task';
 import { useSettingsStore } from '@renderer/store/settings';
 import { useToolTaskStore } from '@renderer/store/tool-task';
-import { ArrowLeftIcon, DownloadIcon, LoaderCircleIcon, SquareIcon } from 'lucide-react';
+import { ArrowLeftIcon, DownloadIcon, HistoryIcon, LoaderCircleIcon, Settings2Icon, SquareIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ViewSourcesContext } from '../CustomToolOpenUIPreview/WorkspaceComponents';
 import { ReportView } from './ReportView';
 import styles from './index.module.less';
@@ -25,18 +26,21 @@ export function CustomToolPagePreview({
   content,
   actions = {},
   disabled = false,
+  exportToolbar,
 }: {
   toolId: string;
   title: string;
   content: string;
   actions?: ToolPageActions;
   disabled?: boolean;
+  exportToolbar?: HTMLElement | null;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const { currentModel, currentProjectId } = useChatContext();
   const models = useSettingsStore((state) => state.aiModels);
   const key = pageTaskKey(toolId, currentProjectId ?? undefined, actions);
   const snapshot = useToolTaskStore((state) => state.tasks[key]);
+  const history = useToolTaskStore((state) => state.reportHistory[key]);
   const busy = isPageTaskRunning(key);
   useTrackAiChatGeneration('toolbox', busy);
   const token = useMemo(() => crypto.randomUUID(), [content, key]);
@@ -45,8 +49,11 @@ export function CustomToolPagePreview({
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
   const [frameHeight, setFrameHeight] = useState(600);
+  const [showHistory, setShowHistory] = useState(false);
+  const [selectedReport, setSelectedReport] = useState<string>();
   const parsed = reportSchema.safeParse(snapshot?.result);
-  const report = parsed.success ? parsed.data : undefined;
+  const historical = history?.find((entry) => entry.id === selectedReport);
+  const report = historical?.report ?? (parsed.success ? parsed.data : undefined);
   const publicState = () => {
     const state = useToolTaskStore.getState().tasks[key];
     return {
@@ -61,7 +68,7 @@ export function CustomToolPagePreview({
     setExporting(true);
     setError('');
     try {
-      await exportToolReport(useToolTaskStore.getState().tasks[key]?.result);
+      await exportToolReport(historical?.report ?? useToolTaskStore.getState().tasks[key]?.result);
     } catch {
       setError('报告导出失败，请重试');
       throw new Error('报告导出失败，请重试');
@@ -109,7 +116,10 @@ export function CustomToolPagePreview({
           models.find((model) => model.id === currentModel && model.type === 'chat') ||
           models.find((model) => model.type === 'chat' && model.isDefault) ||
           models.find((model) => model.type === 'chat');
-        if (!model) throw new Error('请先在设置中配置对话模型');
+        if (!model) {
+          setError('请先在 AI 模型设置中添加可用的对话模型。');
+          throw new Error('当前没有可用的对话模型');
+        }
         if (payload.files !== undefined && !Array.isArray(payload.files))
           throw new Error('上传文件格式无效');
         if (
@@ -118,6 +128,8 @@ export function CustomToolPagePreview({
         )
           throw new Error('输入内容格式无效');
         setInputVisible(false);
+        setShowHistory(false);
+        setSelectedReport(undefined);
         setError('');
         reply(
           await runPageTask({
@@ -135,18 +147,81 @@ export function CustomToolPagePreview({
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [key, token, actions, models, currentModel, currentProjectId, disabled, exporting, busy]);
+  }, [key, token, actions, models, currentModel, currentProjectId, disabled, exporting, busy, historical]);
   useEffect(() => {
     frame.current?.contentWindow?.postMessage(
       { channel: 'momo-host', token, state: publicState() },
       '*',
     );
   }, [snapshot, busy, token]);
+  const exportButton = (
+    <button
+      type='button'
+      className={styles.primary}
+      disabled={exporting}
+      onClick={() => void exportReport().catch(() => {})}>
+      <DownloadIcon size={16} />
+      {exporting ? '正在导出…' : '导出 Word'}
+    </button>
+  );
+  const viewReport = report && !busy && !inputVisible;
+  const failure = error || snapshot?.error;
+  const historyButton = Boolean(history?.length) && (
+    <button
+      type='button'
+      className={styles.secondary}
+      aria-expanded={showHistory}
+      onClick={() => setShowHistory((value) => !value)}>
+      <HistoryIcon size={16} /> 历史报告
+    </button>
+  );
   return (
     <div className={styles.page}>
-      {(snapshot?.error || error) && (
-        <div role='alert' className={styles.error}>
-          {error || snapshot?.error}
+      {exportToolbar && createPortal(
+        <>{historyButton}{viewReport && exportButton}</>,
+        exportToolbar,
+      )}
+      {!exportToolbar && historyButton && (
+        <div className={styles.pageNavigation}>{historyButton}</div>
+      )}
+      {showHistory && history?.length && (
+        <section className={styles.history} aria-label='历史报告'>
+          {history.map((entry) => (
+            <button
+              type='button'
+              key={entry.id}
+              className={styles.secondary}
+              disabled={busy}
+              onClick={() => {
+                setSelectedReport(entry.id);
+                setInputVisible(false);
+                setShowHistory(false);
+              }}>
+              <span>{entry.report.title}</span>
+              <time dateTime={new Date(entry.createdAt).toISOString()}>
+                {new Date(entry.createdAt).toLocaleDateString('zh-CN')}
+              </time>
+            </button>
+          ))}
+        </section>
+      )}
+      {failure && (
+        <div className={styles.error}>
+          <div role='alert'>
+            <strong>{snapshot?.projection.status === 'cancelled' ? '处理已停止' : '操作未完成'}</strong>
+            <p>{failure}</p>
+          </div>
+          {/模型|model|401|403|429|API|超时|连接|网络/i.test(failure) && (
+            <button
+              type='button'
+              className={styles.secondary}
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent('app:open-settings', { detail: { section: 'ai' } }))
+              }>
+              <Settings2Icon size={15} />
+              模型设置
+            </button>
+          )}
         </div>
       )}
       <iframe
@@ -161,46 +236,48 @@ export function CustomToolPagePreview({
       />
       {busy && (
         <section className={styles.progress} aria-label='正在处理文件'>
-          <span className={styles.kicker}>文件分析</span>
-          <h2>正在整理内容与原文依据</h2>
-          <p>可切换到其他菜单，返回后继续查看最新进度。</p>
+          <header className={styles.progressHeader}>
+            <div>
+              <h2>{snapshot?.actionTitle || '正在处理文件'}</h2>
+              <div role='status'>
+                <LoaderCircleIcon size={16} className={styles.spinner} />
+                {snapshot?.projection.events.some((event) => event.type.startsWith('tool.'))
+                  ? '正在读取文件并核对原文…'
+                  : '正在准备任务…'}
+              </div>
+            </div>
+            <button type='button' className={styles.secondary} onClick={() => stopPageTask(key)}>
+              <SquareIcon size={14} />
+              停止处理
+            </button>
+          </header>
           <ul>
             {snapshot?.sources?.map((source) => (
               <li key={source.sourceId}>{source.name}</li>
             ))}
           </ul>
-          <div role='status'>
-            <LoaderCircleIcon size={18} className={styles.spinner} />
-            {snapshot?.projection.events.some((event) => event.type.startsWith('tool.'))
-              ? '正在读取、分析并核对结果…'
-              : '正在准备任务…'}
-          </div>
-          <button type='button' className={styles.secondary} onClick={() => stopPageTask(key)}>
-            <SquareIcon size={14} />
-            停止处理
-          </button>
         </section>
       )}
-      {report && !busy && !inputVisible && (
-        <ViewSourcesContext.Provider value={snapshot ? taskSources(snapshot) : []}>
-          <div className={styles.toolbar}>
-            <button
-              type='button'
-              className={styles.secondary}
-              onClick={() => setInputVisible(true)}>
-              <ArrowLeftIcon size={16} />
-              返回上传
-            </button>
-            <button
-              type='button'
-              className={styles.primary}
-              disabled={exporting}
-              onClick={() => void exportReport().catch(() => {})}>
-              <DownloadIcon size={16} />
-              {exporting ? '正在导出…' : '导出完整报告'}
-            </button>
-          </div>
-          <ReportView report={report} />
+      {viewReport && (
+        <ViewSourcesContext.Provider value={historical?.sources ?? (snapshot ? taskSources(snapshot) : [])}>
+          <ReportView
+            report={report}
+            actions={
+              <>
+                <button
+                  type='button'
+                  className={styles.secondary}
+                  onClick={() => {
+                    setInputVisible(true);
+                    setSelectedReport(undefined);
+                  }}>
+                  <ArrowLeftIcon size={16} />
+                  返回文件
+                </button>
+                {exportToolbar === undefined && exportButton}
+              </>
+            }
+          />
         </ViewSourcesContext.Provider>
       )}
     </div>

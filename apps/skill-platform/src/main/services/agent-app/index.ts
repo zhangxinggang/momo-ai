@@ -528,7 +528,12 @@ export async function listAgentAppSlash(
       listAgentAppSlashCommands(profile, roots, query),
     ),
   );
-  const agentItems = resources.flat().map(({ sourcePath: _sourcePath, ...item }) => item);
+  const agentItems = resources
+    .flat()
+    .map(({ sourcePath, legacyResourceId: _legacy, ...item }) => ({
+      ...item,
+      entryFile: path.basename(sourcePath),
+    }));
   return { items: [...applicationItems, ...agentItems], warning: selected.warning };
 }
 

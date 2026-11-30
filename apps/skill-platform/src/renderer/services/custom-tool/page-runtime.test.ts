@@ -31,9 +31,40 @@ const action = {
 };
 const input = { key: 'page:project:one', action, modelId: 'model', projectId: 'project' };
 beforeEach(() => {
-  useToolTaskStore.setState({ tasks: {} });
+  useToolTaskStore.setState({ tasks: {}, reportHistory: {} });
   vi.clearAllMocks();
   mocks.upload.mockResolvedValue([]);
+});
+
+it('archives only reports with every checked requirement and leaves prior reports available', async () => {
+  const action = {
+    ...input.action,
+    result: 'report' as const,
+    checklistCoverage: { field: 'checklist', label: 'requirement', section: 'matrix' },
+  };
+  const report = {
+    title: '投标审查',
+    summary: '核对了已选条款',
+    sections: [{
+      id: 'matrix', title: '逐项审查', emptyMessage: '',
+      groups: [{
+        id: 'one', title: '资格要求',
+        blocks: [{
+          type: 'table', columns: ['审查项', '结论'],
+          rows: [{ cells: ['提交资质', '已核对'], source: '招标第 8 页和投标第 3 页' }],
+        }],
+      }],
+    }],
+  };
+  mocks.execute.mockResolvedValue({ status: 'completed', content: JSON.stringify(report), events: [] });
+  await expect(runPageTask({
+    ...input, action, fields: { checklist: [{ requirement: '提交资质' }] },
+  })).resolves.toEqual(report);
+
+  await expect(runPageTask({
+    ...input, action, fields: { checklist: [{ requirement: '提交资质' }, { requirement: '附业绩' }] },
+  })).rejects.toThrow('没有逐项覆盖');
+  expect(useToolTaskStore.getState().reportHistory[input.key]).toMatchObject([{ report }]);
 });
 it('persists progress and results independently of a mounted page and rejects duplicate runs', async () => {
   let finish!: (value: any) => void;

@@ -67,7 +67,7 @@ beforeEach(async () => {
   mocks.project = 'project';
   mocks.execute.mockReset().mockResolvedValue({
     status: 'completed',
-    content: 'root = PlainText("本次活动方案")',
+    content: 'root = Stack([PlainText("本次活动方案"), ExportDocx("活动方案.docx")])',
     events: [],
   });
   mocks.upload.mockReset().mockResolvedValue([{ sourceRef: source }]);
@@ -117,6 +117,8 @@ it('routes a generated form to Harness without a composer callback and retains i
     submission: { formState: { plan: { theme: { value: '社区读书会' } } } },
   });
   expect(host.textContent).toContain('本次活动方案');
+  expect(host.querySelectorAll('[aria-label="报告操作"]')).toHaveLength(1);
+  expect(host.querySelector('[aria-label="报告操作"] button')?.textContent).toContain('导出 Word');
   await act(async () => root.unmount());
   root = createRoot(host);
   await mount();

@@ -176,7 +176,7 @@ class Routers {
     this.mountRouteDirs = this.mountRouteDirs || [];
     this.mountRouteDirs.map((item) => {
       this.formatterRootPath(item);
-      glob.sync(join(item.rootDir, '/**/*.js'), { ignore: item.ignore }).map((file) => {
+      glob.sync(join(item.rootDir, '/**/*.{js,cjs}'), { ignore: item.ignore }).map((file) => {
         const controllers = require(file) as TControllerExports;
         _.forOwn(controllers, (value: unknown, key: string) => {
           const prefix = join(item.rootPath, parse(file).name);
@@ -222,7 +222,7 @@ class Routers {
           let purifyRoute = normalizeSafe(
             toUnix(filterRoute)
               .replace(toUnix(item.rootDir), '/')
-              .replace(/\.\{(.+?)\}|\.js/g, ''),
+              .replace(/\.\{(.+?)\}|\.[cm]?js$/g, ''),
           );
           let combinedRoute = join(item.rootPath || '', purifyRoute, item.ext || '');
           (

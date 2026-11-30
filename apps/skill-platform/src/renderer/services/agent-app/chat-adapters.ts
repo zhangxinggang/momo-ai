@@ -44,6 +44,7 @@ export function createAgentAppChatAdapters(options: ICreateAgentAppChatAdaptersO
           agentAppId: item.agentAppId,
           agentAppName: item.agentAppName,
           directoryPath: item.directoryPath,
+          rootPath: item.rootPath,
         })),
         warning: result.warning,
       };

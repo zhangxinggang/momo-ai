@@ -503,7 +503,7 @@ export function apply(ctx) {
         emit(
           run,
           run.cancelled ? 'run.cancelled' : 'run.failed',
-          failurePayload({ kind: 'error', error: { code: error.code, message: error.message } }),
+          failurePayload({ kind: 'error', error }),
         ),
       )
       .finally(() => runs.delete(run.runId));

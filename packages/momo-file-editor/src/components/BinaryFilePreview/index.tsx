@@ -1,7 +1,7 @@
-import { FileViewer } from '@file-viewer/react';
+import { FileViewer, type FileViewerHandle } from '@file-viewer/react';
 import { Button } from 'antd';
 import { ExternalLinkIcon, Loader2Icon } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { cloneArrayBuffer } from '../../utils/file-content';
 import {
@@ -21,10 +21,9 @@ interface IProps {
 }
 
 /**
- * FileViewer loads a source when its controller mounts and its React adapter
- * immediately calls update with the same source. Delay supplying the file until
- * the empty controller has mounted so a DOCX render starts only once. This also
- * keeps React StrictMode's development remounts from leaving stale page batches.
+ * The React adapter loads a default .bin source when mounted without a file.
+ * Submit the real file once through the controller and cover that initial state
+ * until the requested render finishes.
  */
 function SingleLoadFileViewer({
   file,
@@ -35,10 +34,59 @@ function SingleLoadFileViewer({
   fileName: string;
   options: ReturnType<typeof buildFileViewerPreviewOptions>;
 }) {
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  const viewer = useRef<FileViewerHandle>(null);
+  const [result, setResult] = useState<{ file: File; options: typeof options; failed: boolean }>();
+  useEffect(() => {
+    let active = true;
+    const finish = (failed: boolean) => {
+      if (active) setResult({ file, options, failed });
+    };
+    // Let the adapter finish mounting before loading the document. This also
+    // skips the first load during a StrictMode effect replay.
+    void Promise.resolve().then(async () => {
+      if (!active) return;
+      try {
+        await viewer.current?.load({ file, name: fileName, options });
+        finish(false);
+      } catch {
+        finish(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [file, fileName, options]);
 
-  return <FileViewer file={ready ? file : undefined} name={fileName} options={options} />;
+  const current = result?.file === file && result.options === options ? result : undefined;
+  return (
+    <>
+      <FileViewer
+        ref={viewer}
+        options={options}
+        style={{ visibility: current && !current.failed ? 'visible' : 'hidden' }}
+      />
+      {!current ? (
+        <PreviewLoading overlay />
+      ) : current.failed ? (
+        <div
+          className='momo-file-editor__binary-preview-loading momo-file-editor__binary-preview-overlay'
+          role='alert'>
+          文件预览失败
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function PreviewLoading({ overlay = false }: { overlay?: boolean }) {
+  return (
+    <div
+      className={`momo-file-editor__binary-preview-loading${overlay ? ' momo-file-editor__binary-preview-overlay' : ''}`}
+      role='status'>
+      <Loader2Icon style={{ width: '1rem', height: '1rem' }} />
+      正在加载预览…
+    </div>
+  );
 }
 
 /** 二进制文件预览（基于 @file-viewer/react + preset-all 全格式 renderer） */
@@ -76,22 +124,15 @@ export function BinaryFilePreview(props: IProps) {
     </div>
   );
 
-  if (!isSupported) {
-    return unsupportedPreview;
-  }
-
   if (isLoading) {
     return (
       <div className='momo-file-editor__binary-preview'>
-        <div className='momo-file-editor__binary-preview-loading'>
-          <Loader2Icon style={{ width: '1rem', height: '1rem', marginRight: '0.5rem' }} />
-          {'正在加载预览…'}
-        </div>
+        <PreviewLoading />
       </div>
     );
   }
 
-  if (!previewFile) {
+  if (!isSupported || !previewFile) {
     return unsupportedPreview;
   }
 

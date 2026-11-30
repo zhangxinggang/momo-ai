@@ -97,6 +97,9 @@ describe('slash resource search', () => {
     });
     return React.createElement(SlashCommandPopover, {
       open: slash.open,
+      roots: slash.roots,
+      activeRoot: slash.activeRoot,
+      selectRoot: slash.selectRoot,
       items: slash.items,
       selectedIndex: slash.selectedIndex,
       loading: slash.loading,
@@ -149,16 +152,24 @@ describe('slash resource search', () => {
     await search('review');
     expect(list).toHaveBeenLastCalledWith('review', expect.any(Object));
     expect(composer).toBe('请用 / 完成检查');
+    const selectTab = async (label: string) => {
+      const tab = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(
+        (tab) => tab.textContent === label,
+      )!;
+      await act(async () => tab.click());
+    };
     for (const provider of ['Cursor', 'Codex']) {
-      const source = container.querySelector(`[role="group"][aria-label="${provider} 项目技能"]`)!;
-      const parent = source.querySelector('[role="group"][aria-label="frontend"]')!;
+      await selectTab(provider + ' 项目技能');
+      expect(container.querySelectorAll('[role="option"]')).toHaveLength(1);
       expect(
-        parent.querySelector('[role="group"][aria-label="quality"] [role="option"]')?.textContent,
+        container.querySelector('[aria-label="frontend"] [aria-label="quality"] [role="option"]')
+          ?.textContent,
       ).toContain('Review');
     }
-    expect(
-      container.querySelector('[role="group"][aria-label="开发"] [role="option"]')?.textContent,
-    ).toContain('App review');
+    await selectTab('momo-ai 技能');
+    expect(container.querySelector('[aria-label="开发"] [role="option"]')?.textContent).toContain(
+      'App review',
+    );
     expect(container.querySelector('[role="group"][aria-label="ops"]')).toBeNull();
     await search('no match');
     expect(container.textContent).toContain('没有找到匹配');
@@ -167,19 +178,15 @@ describe('slash resource search', () => {
       (container.querySelector('[aria-label="清空搜索"]') as HTMLButtonElement).click(),
     );
     await settle();
-    expect(container.querySelectorAll('[role="option"]')).toHaveLength(items.length);
+    expect(container.querySelectorAll('[role="option"]')).toHaveLength(1);
   });
 
   it('navigates in directory order, ignores IME confirmation and replaces the original slash position', async () => {
-    expect(slash.items.map((item) => item.resourceId)).toEqual([
-      'review',
-      'smoke',
-      'deploy',
-      'codex-review',
-      'app-review',
-    ]);
+    expect(slash.items.map((item) => item.resourceId)).toEqual(['review', 'smoke', 'deploy']);
     await key('ArrowDown');
-    expect(container.querySelector('[aria-selected="true"]')?.textContent).toContain('Smoke');
+    expect(container.querySelector('[role="option"][aria-selected="true"]')?.textContent).toContain(
+      'Smoke',
+    );
     await key('Enter', true);
     expect(composer).toBe('请用 / 完成检查');
     await key('Enter');
@@ -204,6 +211,6 @@ describe('slash resource search', () => {
     await act(async () => setComposer('请用 / 完成检查'));
     await settle();
     expect(slash.query).toBe('');
-    expect(slash.items).toHaveLength(items.length);
+    expect(slash.items).toHaveLength(3);
   });
 });

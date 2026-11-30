@@ -1,11 +1,12 @@
-import { AiChatView, useChatContext, type IChatMessage } from '@momo/aichat';
-import { Button } from 'antd';
+import { AiChatView, downloadChatSessionExport, useAiChatConfig, useChatContext, type IChatMessage } from '@momo/aichat';
+import { App, Button } from 'antd';
 import {
   ExpandIcon,
+  ClipboardCheckIcon,
+  ListChecksIcon,
   Minimize2Icon,
   PanelRightCloseIcon,
   PanelRightOpenIcon,
-  PlusIcon,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -16,7 +17,8 @@ import { getSystemLogo } from '@renderer/services/system';
 
 import { useChatProjectStore, useUIStore } from '@renderer/store';
 
-import { useWorkspacePanelRequest } from '@renderer/services/chat/workspace-panel';
+import { isBidReviewTemplate, requestsBidReviewTool } from '@renderer/services/aichat/bid-review-template';
+import { openChatSourceFile, useWorkspacePanelRequest } from '@renderer/services/chat/workspace-panel';
 import { ChatErrorBoundary } from '../ChatErrorBoundary';
 import { ChatFileChanges } from '../ChatFileChanges';
 import {
@@ -24,14 +26,19 @@ import {
   type EWorkspacePanelTab,
   type IWorkspacePanelTab,
 } from '../ChatWorkspacePanel';
+import { selectWorkspaceTurn } from '../ChatWorkspacePanel/turn-workspace';
 import { SaveToNoteAction } from '../SaveToNoteAction';
 
+import { SaveTemplate } from './SaveTemplate';
 import styles from './index.module.less';
 
 const PANEL_LABELS: Record<IWorkspacePanelTab['id'], string> = {
   review: '审阅',
   browser: '浏览器',
   files: '文件管理器',
+  skills: '技能',
+  tools: '工具',
+  'bid-review': '标书审查',
 };
 
 interface IPanelRect {
@@ -43,8 +50,10 @@ interface IPanelRect {
 
 /** AI 对话主内容区及其可切换工作面板。 */
 export function ChatManager({ visible = true }: { visible?: boolean }) {
+  const { message } = App.useApp();
+  const { runtime } = useAiChatConfig();
   const viewMode = useUIStore((state) => state.viewMode);
-  const { currentSession, currentProjectId } = useChatContext();
+  const { currentSession, currentProjectId, retryAssistantReply } = useChatContext();
   const projects = useChatProjectStore((state) => state.projects);
   const activeFolderPaths = useChatProjectStore((state) => state.activeFolderPaths);
   const [isPanelOpen, setIsPanelOpen] = useState(false);
@@ -52,7 +61,8 @@ export function ChatManager({ visible = true }: { visible?: boolean }) {
   const [panelWidth, setPanelWidth] = useState(620);
   const [panelRect, setPanelRect] = useState<IPanelRect | null>(null);
   const [panelTabs, setPanelTabs] = useState<IWorkspacePanelTab[]>([]);
-  const [activePanelTab, setActivePanelTab] = useState<EWorkspacePanelTab>('new');
+  const [activePanelTab, setActivePanelTab] = useState<EWorkspacePanelTab>('overview');
+  const [selectedReplyId, setSelectedReplyId] = useState<string>();
   const [systemLogo, setSystemLogo] = useState('');
   const panelRequest = useWorkspacePanelRequest((state) => state.request);
   const latestReply = currentSession?.messages
@@ -194,20 +204,18 @@ export function ChatManager({ visible = true }: { visible?: boolean }) {
     setIsPanelOpen(true);
   };
 
-  const closePanelTab = (tab: IWorkspacePanelTab['id']) => {
-    setPanelTabs((current) => {
-      const index = current.findIndex((item) => item.id === tab);
-      const next = current.filter((item) => item.id !== tab);
-      if (activePanelTab === tab) {
-        setActivePanelTab(next[Math.max(0, index - 1)]?.id ?? next[0]?.id ?? 'new');
-      }
-      return next;
-    });
-  };
-
   const closePanel = () => {
     setIsPanelOpen(false);
     setIsPanelMaximized(false);
+  };
+
+  const downloadLog = async () => {
+    if (!currentSession) return;
+    try {
+      downloadChatSessionExport(currentSession, await runtime?.port.exportSession?.(currentSession.id));
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '下载对话日志失败');
+    }
   };
 
   const panelPortal =
@@ -250,20 +258,17 @@ export function ChatManager({ visible = true }: { visible?: boolean }) {
                 request={panelRequest}
                 roots={activeFolderPaths}
                 tabs={panelTabs}
-                onActiveTabChange={setActivePanelTab}
-                onCloseTab={closePanelTab}
+                onActiveTabChange={(tab) => {
+                  if (tab === 'overview') setSelectedReplyId(undefined);
+                  setActivePanelTab(tab);
+                }}
                 onOpenTab={openPanelTab}
+                selectedReplyId={selectedReplyId}
+                projectId={currentProjectId ?? undefined}
+                onRetry={retryAssistantReply}
+                onDownloadLog={() => void downloadLog()}
                 toolbarActions={
                   <>
-                    <Button
-                      aria-label='新建面板标签'
-                      className='titlebar-no-drag'
-                      icon={<PlusIcon size={15} />}
-                      onClick={() => setActivePanelTab('new')}
-                      size='small'
-                      title='新建'
-                      type='text'
-                    />
                     <Button
                       aria-label={isPanelMaximized ? '还原面板' : '放大面板'}
                       className='titlebar-no-drag'
@@ -326,8 +331,34 @@ export function ChatManager({ visible = true }: { visible?: boolean }) {
               emptyState={emptyState}
               headerActions={panelToggle}
               hideWelcome
+              onOpenAttachment={openChatSourceFile}
               renderAssistantMessageActions={(chatMessage: IChatMessage) => (
-                <SaveToNoteAction message={chatMessage} />
+                <>
+                  <Button
+                    type='text'
+                    size='small'
+                    title='查看本轮问答与使用的资源'
+                    icon={<ListChecksIcon size={15} />}
+                    onClick={() => {
+                      setSelectedReplyId(chatMessage.id);
+                      setActivePanelTab('overview');
+                      setIsPanelOpen(true);
+                    }}>
+                    {chatMessage.isError ? '处理失败' : '本轮'}
+                  </Button>
+                  {chatMessage.generatedView &&
+                    !isBidReviewTemplate(chatMessage.generatedView.content) &&
+                    requestsBidReviewTool(selectWorkspaceTurn(currentSession?.messages ?? [], chatMessage.id).user?.content ?? '') && (
+                      <Button type='text' size='small' icon={<ClipboardCheckIcon size={15} />} onClick={() => openPanelTab('bid-review')}>
+                        打开标书审查
+                      </Button>
+                    )}
+                  {chatMessage.generatedView ? (
+                    <SaveTemplate message={chatMessage} />
+                  ) : (
+                    <SaveToNoteAction message={chatMessage} />
+                  )}
+                </>
               )}
               renderAssistantMessageFooter={(chatMessage: IChatMessage) =>
                 chatMessage.id === latestReply?.id ? (

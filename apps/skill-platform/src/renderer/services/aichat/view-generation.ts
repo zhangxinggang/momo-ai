@@ -6,12 +6,19 @@ import {
 } from '@renderer/services/custom-tool/generation';
 import type { IAIModelConfig } from '@renderer/types/settings';
 import { getAichatApi } from './api';
+import { createBidReviewView, requestsBidReviewTool } from './bid-review-template';
 
 /** 仅提供纯文本界面生成，不使用 Harness、知识库或宿主工具。 */
 export function createChatViewGenerator(
   aiModels: IAIModelConfig[],
 ): NonNullable<IAiChatServices['viewGeneration']>['generate'] {
   return async (input, onUpdate) => {
+    input.signal.throwIfAborted();
+    if (requestsBidReviewTool(input.instruction)) {
+      const view = createBidReviewView();
+      onUpdate(view);
+      return view;
+    }
     const model = getModelsByType(aiModels, 'chat').find((item) => item.id === input.modelId);
     if (!model) throw new Error('请先配置可用于生成界面的 AI 对话模型');
     const sourceTexts = await Promise.all(

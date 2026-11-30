@@ -159,7 +159,7 @@ export interface IChatContext {
   /** 删除用户消息；若其后有助手回复则一并删除 */
   deleteUserMessage: (userMessageId: string) => void;
   /** 在原有问答记录上重试（不新增用户消息） */
-  retryAssistantReply: (userMessageId: string) => Promise<void>;
+  retryAssistantReply: (userMessageId: string, modelId?: string) => Promise<void>;
 
   // AI交互方法
   sendMessage: (

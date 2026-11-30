@@ -1,4 +1,4 @@
-import type { IScannedSkill, ISkill } from '@/types/modules';
+import type { IDefaultSkillPreview, IScannedSkill, ISkill } from '@/types/modules';
 import { CenteredLoading } from '@renderer/components/ui/CenteredLoading';
 import { useToast } from '@renderer/components/ui/Toast';
 import { useAppName } from '@renderer/hooks/useAppName';
@@ -7,6 +7,7 @@ import {
   useIncrementalSkillRender,
 } from '@renderer/hooks/useIncrementalSkillRender';
 import { useSkillStoreRemoteSync } from '@renderer/hooks/useSkillStoreRemoteSync';
+import { importDefaultSkills, listDefaultSkills } from '@renderer/services/skill/api';
 import { downloadSkillsBundle } from '@renderer/services/skill/batch-export';
 import { filterVisibleSkills } from '@renderer/services/skill/filter';
 import { importSkillZipFiles } from '@renderer/services/skill/import-zip';
@@ -24,10 +25,12 @@ import {
   ListIcon,
   SendIcon,
   SquareIcon,
+  TagsIcon,
   TrashIcon,
   XIcon,
 } from 'lucide-react';
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import defaultCatalog from '../../../../../default/skills/catalog.json';
 import { SkillGalleryCard } from '../SkillGalleryCard';
 import { SkillQuickInstall } from '../SkillQuickInstall';
 import { SkillTagFilter } from '../SkillTagFilter';
@@ -50,6 +53,8 @@ const SkillTagManageDialog = lazy(() =>
     default: m.SkillTagManageDialog,
   })),
 );
+
+const systemSources = new Set(defaultCatalog.map((entry) => 'default://' + entry.name + '.zip'));
 
 export function SkillLibraryView() {
   const appName = useAppName();
@@ -79,6 +84,58 @@ export function SkillLibraryView() {
   const effectiveFilterType = filterType;
   const isDistributionView = effectiveStoreView === 'distribution';
 
+  const mySkills = effectiveStoreView === 'my-skills';
+  const [defaults, setDefaults] = useState<IDefaultSkillPreview[]>([]);
+  const [systemOnly, setSystemOnly] = useState(false);
+  const [installing, setInstalling] = useState('');
+  useEffect(() => {
+    if (!mySkills) return;
+    let active = true;
+    Promise.resolve()
+      .then(listDefaultSkills)
+      .then((rows) => {
+        if (active)
+          setDefaults(
+            rows.filter((row) =>
+              defaultCatalog.some((entry) => entry.name + '.zip' === row.zipFileName),
+            ),
+          );
+      })
+      .catch(() => {
+        if (active) showToast('无法读取随应用提供的技能包', 'error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [mySkills]);
+  const pendingDefaults =
+    mySkills && effectiveFilterType === 'all'
+      ? defaults.filter(
+          (d) =>
+            !skills.some((skill) => skill.source_url === 'default://' + d.zipFileName) &&
+            (systemOnly ||
+              !skillFilterTags.length ||
+              skillFilterTags.some((tag) => d.tags.includes(tag))) &&
+            [d.name, d.description, ...d.tags]
+              .join(' ')
+              .toLowerCase()
+              .includes(searchQuery.trim().toLowerCase()),
+        )
+      : [];
+  async function installDefault(zip: string) {
+    setInstalling(zip);
+    try {
+      const result = await importDefaultSkills([zip], { overwrite: false });
+      if (result.failed.length || result.skipped)
+        throw new Error(result.failed[0]?.reason || '已存在同名技能');
+      await loadSkills();
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '安装失败', 'error');
+    } finally {
+      setInstalling('');
+    }
+  }
+
   const tagFilterBaseSkills = useMemo(() => {
     if (isDistributionView) {
       return skills.filter((skill) => deployedSkillNames.has(skill.name));
@@ -90,8 +147,9 @@ export function SkillLibraryView() {
   }, [deployedSkillNames, effectiveFilterType, isDistributionView, skills]);
 
   const availableTags = useMemo(
-    () => collectAllSkillTags(tagFilterBaseSkills),
-    [tagFilterBaseSkills],
+    () =>
+      collectAllSkillTags(mySkills ? [...tagFilterBaseSkills, ...defaults] : tagFilterBaseSkills),
+    [tagFilterBaseSkills, mySkills, defaults],
   );
 
   const showTagFilter = effectiveStoreView === 'my-skills' || isDistributionView;
@@ -99,16 +157,21 @@ export function SkillLibraryView() {
   const filteredSkills = useMemo(() => {
     return filterVisibleSkills({
       deployedSkillNames,
-      filterTags: skillFilterTags,
+      filterTags: mySkills && systemOnly ? [] : skillFilterTags,
       filterType: effectiveFilterType,
       searchQuery,
-      skills,
+      skills:
+        mySkills && systemOnly
+          ? skills.filter((skill) => systemSources.has(skill.source_url || ''))
+          : skills,
       storeView: effectiveStoreView,
     });
   }, [
     deployedSkillNames,
     effectiveFilterType,
     effectiveStoreView,
+    mySkills,
+    systemOnly,
     skillFilterTags,
     searchQuery,
     skills,
@@ -395,7 +458,7 @@ export function SkillLibraryView() {
 
   const headerSubtitle = isDistributionView
     ? '集中管理 skill 在各个平台上的安装、同步与卸载。'
-    : '统一管理所有已导入的 skills，不区分来源渠道。';
+    : '';
   const distributionStatsLabel = isDistributionView
     ? `已分发 ${deployedSkillNames.size} / 全部 ${skills.length}`
     : null;
@@ -458,7 +521,7 @@ export function SkillLibraryView() {
       <div className='flex min-w-0 flex-1 flex-col'>
         <div className='border-border app-wallpaper-panel-strong z-10 border-b px-4 py-4 sm:px-6'>
           <div className='flex flex-col gap-4'>
-            <div className='flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between'>
+            <div className='flex items-center justify-between gap-3'>
               <div className='min-w-0 flex-1'>
                 <div className='flex flex-wrap items-center gap-3'>
                   <div className='flex items-center gap-2'>
@@ -468,7 +531,7 @@ export function SkillLibraryView() {
                   <span className='bg-accent/50 text-muted-foreground inline-flex items-center rounded-full border border-white/5 px-2.5 py-1 text-[11px] font-medium'>
                     {isDistributionView
                       ? distributionStatsLabel
-                      : `${filteredSkills.length}${effectiveFilterType !== 'all' ? ` / ${skills.length}` : ''}`}
+                      : `${filteredSkills.length + pendingDefaults.length}${effectiveFilterType !== 'all' ? ` / ${skills.length}` : ''}`}
                   </span>
                   {isChunkRendering && (
                     <span className='text-muted-foreground text-[11px]'>
@@ -476,47 +539,48 @@ export function SkillLibraryView() {
                     </span>
                   )}
                 </div>
-                <p className='text-muted-foreground mt-1.5 text-xs'>
-                  {canImportZip
-                    ? `${headerSubtitle} 也可直接拖入多个 .zip 或 SKILL.md 导入。`
-                    : headerSubtitle}
-                </p>
+                {headerSubtitle && <p>{headerSubtitle}</p>}
               </div>
 
-              <div className='flex items-center gap-2 self-start lg:justify-end lg:self-center'>
-                {!isSelectionMode ? (
+              <div className='flex shrink-0 items-center justify-end gap-2'>
+                {!isSelectionMode || mySkills ? (
                   <Button
+                    aria-pressed={isSelectionMode}
+                    type={isSelectionMode ? 'primary' : 'default'}
                     onClick={toggleSelectionMode}
                     icon={<CheckSquareIcon className='h-4 w-4' />}
                     className='border-border app-wallpaper-surface text-foreground hover:border-primary/25 hover:bg-accent inline-flex h-auto items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium'
+                    aria-label='批量管理'
                     title={'批量管理'}>
-                    {'批量管理'}
+                    {mySkills ? null : '批量管理'}
                   </Button>
                 ) : null}
-                <div className='bg-muted flex items-center rounded-lg p-0.5'>
-                  <Button
-                    type='text'
-                    onClick={() => setViewMode('gallery')}
-                    className={`rounded-md p-2 ${
-                      viewMode === 'gallery'
-                        ? 'app-wallpaper-surface text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                    title={'画廊视图'}
-                    icon={<LayoutGridIcon className='h-4 w-4' />}
-                  />
-                  <Button
-                    type='text'
-                    onClick={() => setViewMode('list')}
-                    className={`rounded-md p-2 ${
-                      viewMode === 'list'
-                        ? 'app-wallpaper-surface text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                    title={'列表视图'}
-                    icon={<ListIcon className='h-4 w-4' />}
-                  />
-                </div>
+                {!mySkills && (
+                  <div className='bg-muted flex items-center rounded-lg p-0.5'>
+                    <Button
+                      type='text'
+                      onClick={() => setViewMode('gallery')}
+                      className={`rounded-md p-2 ${
+                        viewMode === 'gallery'
+                          ? 'app-wallpaper-surface text-foreground shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                      title={'画廊视图'}
+                      icon={<LayoutGridIcon className='h-4 w-4' />}
+                    />
+                    <Button
+                      type='text'
+                      onClick={() => setViewMode('list')}
+                      className={`rounded-md p-2 ${
+                        viewMode === 'list'
+                          ? 'app-wallpaper-surface text-foreground shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                      title={'列表视图'}
+                      icon={<ListIcon className='h-4 w-4' />}
+                    />
+                  </div>
+                )}
                 <>
                   <div className='bg-border h-4 w-px' />
                   {canImportZip ? (
@@ -540,6 +604,7 @@ export function SkillLibraryView() {
                         onClick={() => zipInputRef.current?.click()}
                         disabled={isZipImporting}
                         className='text-muted-foreground hover:text-foreground hover:bg-accent rounded-lg p-2'
+                        aria-label='导入'
                         title={'导入 zip / SKILL.md'}
                         icon={
                           <FileArchiveIcon
@@ -554,11 +619,21 @@ export function SkillLibraryView() {
                     onClick={() => handleScanLocal(customSkillScanPaths)}
                     disabled={isScanning}
                     className='text-muted-foreground hover:text-foreground hover:bg-accent rounded-lg p-2'
+                    aria-label='扫描本地'
                     title={'扫描本地'}
                     icon={
                       <FolderInputIcon className={`h-4 w-4 ${isScanning ? 'animate-spin' : ''}`} />
                     }
                   />
+                  {mySkills && (
+                    <Button
+                      type='text'
+                      title='管理标签'
+                      aria-label='管理标签'
+                      icon={<TagsIcon size={16} />}
+                      onClick={() => setShowTagManageDialog(true)}
+                    />
+                  )}
                 </>
               </div>
             </div>
@@ -627,12 +702,24 @@ export function SkillLibraryView() {
 
         {showTagFilter ? (
           <SkillTagFilter
+            compact={mySkills}
+            systemSelected={mySkills && systemOnly}
+            onSelectSystem={() => {
+              clearSkillFilterTags();
+              setSystemOnly(true);
+            }}
             activeTag={skillFilterTags[0] ?? null}
             onManageTags={() => setShowTagManageDialog(true)}
             onSearchChange={setSearchQuery}
-            onSelectAll={() => clearSkillFilterTags()}
-            onSelectTag={toggleSkillFilterTag}
-            resultCount={filteredSkills.length}
+            onSelectAll={() => {
+              setSystemOnly(false);
+              clearSkillFilterTags();
+            }}
+            onSelectTag={(tag) => {
+              setSystemOnly(false);
+              toggleSkillFilterTag(tag);
+            }}
+            resultCount={filteredSkills.length + pendingDefaults.length}
             searchPlaceholder={isDistributionView ? '搜索已分发技能' : undefined}
             searchQuery={searchQuery}
             tags={availableTags}
@@ -640,27 +727,45 @@ export function SkillLibraryView() {
         ) : null}
 
         <div className='scrollbar-hide relative flex-1 overflow-y-auto'>
-          {viewMode === 'list' ? (
-            <Suspense fallback={<CenteredLoading label='加载中…' />}>
-              <SkillListView
-                skills={visibleSkills}
-                skillsWithStoreUpdates={skillsWithStoreUpdates}
-                updatingSkillId={updatingSkillId}
-                onQuickInstall={setQuickInstallSkill}
-                onUpdateFromStore={(skill) => {
-                  void handleUpdateFromStore(skill);
-                }}
-                onRequestDelete={(id, name) =>
-                  setDeleteConfirm({
-                    isOpen: true,
-                    skillIds: [id],
-                    skillNames: [name],
-                  })
+          {pendingDefaults.map((d) => (
+            <div
+              key={d.zipFileName}
+              className='border-border flex items-center justify-between border-b px-6 py-3'>
+              <span>{d.name}</span>
+              <Button
+                disabled={Boolean(installing) || skills.some((skill) => skill.name === d.name)}
+                title={
+                  skills.some((skill) => skill.name === d.name) ? '已存在同名技能' : d.description
                 }
-                selectionMode={isSelectionMode}
-                selectedSkillIds={selectedSkillIds}
-                onToggleSelection={toggleSkillSelection}
-              />
+                loading={installing === d.zipFileName}
+                onClick={() => void installDefault(d.zipFileName)}>
+                可安装
+              </Button>
+            </div>
+          ))}
+          {mySkills || viewMode === 'list' ? (
+            <Suspense fallback={<CenteredLoading label='加载中…' />}>
+              {(!pendingDefaults.length || visibleSkills.length > 0) && (
+                <SkillListView
+                  skills={visibleSkills}
+                  skillsWithStoreUpdates={skillsWithStoreUpdates}
+                  updatingSkillId={updatingSkillId}
+                  onQuickInstall={setQuickInstallSkill}
+                  onUpdateFromStore={(skill) => {
+                    void handleUpdateFromStore(skill);
+                  }}
+                  onRequestDelete={(id, name) =>
+                    setDeleteConfirm({
+                      isOpen: true,
+                      skillIds: [id],
+                      skillNames: [name],
+                    })
+                  }
+                  selectionMode={isSelectionMode}
+                  selectedSkillIds={selectedSkillIds}
+                  onToggleSelection={toggleSkillSelection}
+                />
+              )}
             </Suspense>
           ) : (
             <div className='p-6'>

@@ -1,12 +1,11 @@
 import type { ICustomToolComponentConfig } from '@/types/modules';
 import type { IChatSourceRef } from '@momo/aichat';
-import type { ComponentRenderProps } from '@openuidev/react-lang';
 import { Button } from 'antd';
 import { DownloadIcon } from 'lucide-react';
-import { createContext, useContext, useState, type PropsWithChildren } from 'react';
+import { createContext, useMemo, useState, type PropsWithChildren } from 'react';
 import { createPortal } from 'react-dom';
 import { exportInterfaceToDocx } from './export-docx';
-import { createOpenuiExportSurface } from './export-openui';
+import { createOpenuiExportSurface, findOpenuiExport } from './export-openui';
 
 interface ExportContext {
   getSurface: () => HTMLElement | null;
@@ -16,28 +15,38 @@ interface ExportContext {
   toolbar?: HTMLElement | null;
   disabled?: boolean;
 }
-const ExportSurfaceContext = createContext<ExportContext | null>(null);
+export const ReportExportToolbar = createContext<HTMLElement | null | undefined>(undefined);
 
-export function ExportDocxSurfaceProvider({
-  getSurface,
-  children,
-  ...options
-}: PropsWithChildren<ExportContext>) {
+export function ExportDocxSurfaceProvider({ children, ...context }: PropsWithChildren<ExportContext>) {
+  const declaration = useMemo(
+    () => !context.disabled && context.source ? findOpenuiExport(context.source) : undefined,
+    [context.disabled, context.source],
+  );
+  const props = declaration
+    ? {
+        ...declaration.props,
+        ...(declaration.statementId && context.components?.[declaration.statementId]?.props),
+      }
+    : undefined;
   return (
-    <ExportSurfaceContext.Provider value={{ getSurface, ...options }}>
+    <ReportExportToolbar.Provider value={context.toolbar}>
       {children}
-    </ExportSurfaceContext.Provider>
+      {props && context.toolbar && createPortal(<ExportDocxAction props={props} context={context} />, context.toolbar)}
+    </ReportExportToolbar.Provider>
   );
 }
 
-export function ExportDocxView({ props }: ComponentRenderProps<Record<string, unknown>>) {
-  const context = useContext(ExportSurfaceContext);
+export function ExportDocxView() {
+  return null;
+}
+
+function ExportDocxAction({ props, context }: { props: Record<string, unknown>; context: ExportContext }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const fileName = String(props.fileName ?? '界面内容.docx');
 
   const exportDocx = async () => {
-    if (!context || busy || context.disabled) return;
+    if (busy || context.disabled) return;
     setBusy(true);
     setError('');
     try {
@@ -53,18 +62,16 @@ export function ExportDocxView({ props }: ComponentRenderProps<Record<string, un
     }
   };
 
-  const button = (
+  return (
     <div data-export-ignore='true'>
       <Button
-        disabled={context?.disabled}
+        disabled={context.disabled}
         icon={<DownloadIcon size={15} />}
         loading={busy}
         onClick={() => void exportDocx()}>
-        {String(props.label ?? '导出 DOCX')}
+        {String(props.label ?? '导出 Word')}
       </Button>
       {error ? <span role='alert'> {error}</span> : null}
     </div>
   );
-  // The report declares the action; the host places it outside the content frame.
-  return context?.toolbar ? createPortal(button, context.toolbar) : null;
 }

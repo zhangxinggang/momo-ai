@@ -3,12 +3,12 @@
   "copyright": "Copyright 2026 zhangxg Ltd",
   "asar": true,
   "extraMetadata": {
-    "main": "src/main/production.cjs"
+    "main": "dist/src/main/production.cjs"
   },
   "files": [
     {
-      "from": "dist/src",
-      "to": "src"
+      "from": "dist",
+      "to": "dist"
     },
     "package.json"
   ],
@@ -17,6 +17,7 @@
   },
   "npmRebuild": false,
   "win": {
+    "icon": "static/favicon.ico",
     "target": [
       {
         "target": "nsis",

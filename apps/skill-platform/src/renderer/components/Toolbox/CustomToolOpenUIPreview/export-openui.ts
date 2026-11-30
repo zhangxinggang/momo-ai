@@ -8,6 +8,25 @@ function isElement(value: unknown): value is ElementNode {
   return Boolean(value && typeof value === 'object' && (value as ElementNode).type === 'element');
 }
 
+function exportDeclaration(value: unknown): ElementNode | undefined {
+  if (Array.isArray(value)) {
+    for (const child of value) {
+      const declaration = exportDeclaration(child);
+      if (declaration) return declaration;
+    }
+  } else if (isElement(value)) {
+    if (value.typeName === 'ExportDocx') return value;
+    return exportDeclaration(Object.values(value.props));
+  }
+}
+
+export function findOpenuiExport(source: string) {
+  if (!source.includes('ExportDocx')) return undefined;
+  const parsed = createParser(momoOpenuiLibrary.toJSONSchema()).parse(normalizeOpenuiSource(source));
+  if (parsed.meta.errors.length || parsed.meta.unresolved.length) return undefined;
+  return exportDeclaration(parsed.root);
+}
+
 /** Build a semantic document from the complete component graph, without mounting UI,
  * switching tabs, fetching files/APIs, or losing rows to table pagination. */
 export function createOpenuiExportSurface(

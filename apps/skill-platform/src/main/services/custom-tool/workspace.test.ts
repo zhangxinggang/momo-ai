@@ -20,6 +20,40 @@ afterEach(() => {
 });
 
 describe('CustomToolWorkspaceService', () => {
+  it('creates a reusable page and its action config in the chosen folder, rolling back invalid templates', () => {
+    const service = createService();
+    service.createFolder(null, '业务');
+    const action = {
+      run: {
+        capability: 'model.generate',
+        title: '确认',
+        instruction: '按输入处理',
+        result: 'json',
+      },
+    };
+    const html =
+      '<html><body><input name="topic"><script type="application/json" id="momo-actions">' +
+      JSON.stringify(action) +
+      '</script></body></html>';
+    const created = service.createTool('业务', '摘要', {
+      kind: 'openui',
+      template: { kind: 'html', content: html },
+    });
+    expect(service.readDocument(created.id)).toMatchObject({
+      id: '业务/摘要',
+      actions: action,
+      components: {},
+    });
+    expect(service.readDocument(created.id).content).not.toContain('momo-actions');
+    expect(() => service.createTool('业务', '摘要')).toThrow();
+    expect(() =>
+      service.createTool('业务', '无效', {
+        kind: 'openui',
+        template: { kind: 'html', content: html.replace('model.generate', 'invalid') },
+      }),
+    ).toThrow();
+    expect(service.listTree()[0].children?.map((item) => item.name)).toEqual(['摘要']);
+  });
   it('persists page markup and execution configuration separately and keeps actions across visual edits', () => {
     const service = createService();
     const created = service.createTool(null, '文件分析');

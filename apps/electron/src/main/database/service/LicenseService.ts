@@ -1,4 +1,5 @@
-import { machineIdSync } from 'node-machine-id';
+import { getAppConfig } from '../../../utils/config';
+import { checkLicenseClaims } from '../../server/system/license-claims';
 
 import { getBetterSqliteFromDataSource, initializeDataSource } from '../index';
 import { LicenseRepository } from '../repository/LicenseRepository';
@@ -32,18 +33,8 @@ function checkMachineAuth(authCode: string): boolean {
   }
   try {
     const plain = security.DiffieHellman.decrypt(authCode);
-    const { machineId, startTime, endTime } = JSON.parse(plain) as {
-      machineId?: string;
-      startTime?: number;
-      endTime?: number;
-    };
-    if (!machineId || startTime == null || endTime == null) {
-      return false;
-    }
-    if (Number(endTime) <= Date.now()) {
-      return false;
-    }
-    return machineId === machineIdSync(true);
+    checkLicenseClaims(JSON.parse(plain), getAppConfig().appName);
+    return true;
   } catch {
     return false;
   }

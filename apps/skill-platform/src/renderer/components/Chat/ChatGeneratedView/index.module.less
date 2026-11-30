@@ -3,16 +3,26 @@
   overflow: hidden;
   border: 1px solid hsl(var(--border));
   border-radius: 12px;
-  padding: 12px;
+  padding: 0;
   min-width: 0;
 }
 
 .toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
-  margin-bottom: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
+}
+
+.toolbarTitle {
+  flex: 1;
+  margin-right: auto;
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .exportActions {
@@ -20,6 +30,10 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+.exportActions:empty {
+  display: none;
 }
 
 .fullscreen {
@@ -49,6 +63,7 @@
 }
 
 .status {
+  padding: 8px 12px;
   color: hsl(var(--muted-foreground));
   font-size: 12px;
 }

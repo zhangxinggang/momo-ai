@@ -14,6 +14,7 @@ export interface ISlashCommandItem {
   agentAppId?: string;
   agentAppName?: string;
   /** 相对于技能或命令根目录的文件夹层级，仅用于检索与展示。 */
+  rootPath?: string;
   directoryPath?: string[];
 }
 

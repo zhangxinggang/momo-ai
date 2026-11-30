@@ -1917,7 +1917,7 @@ export const useChatSessions = (options?: IUseChatSessionsOptions) => {
 
   // 在原有问答记录上重试（不新增用户消息）
   const retryAssistantReply = useCallback(
-    async (userMessageId: string) => {
+    async (userMessageId: string, modelId?: string) => {
       if (isAILoading || !currentSessionId) {
         return;
       }
@@ -1942,6 +1942,7 @@ export const useChatSessions = (options?: IUseChatSessionsOptions) => {
         return;
       }
 
+      const snapshot = assistantMessage.requestSnapshot ?? userMessage.requestSnapshot;
       await sendMessage(
         userMessage.requestSnapshot?.apiContent ?? userMessage.content,
         userMessage.attachments,
@@ -1956,7 +1957,7 @@ export const useChatSessions = (options?: IUseChatSessionsOptions) => {
           invocations:
             userMessage.invocations ??
             (userMessage.invocation ? [userMessage.invocation] : undefined),
-          requestSnapshot: userMessage.requestSnapshot,
+          requestSnapshot: snapshot && modelId ? { ...snapshot, modelId } : snapshot,
         },
       );
     },

@@ -7,7 +7,7 @@ import { exportInterfaceToDocx } from './export-docx';
 
 vi.mock('./export-docx', () => ({ exportInterfaceToDocx: vi.fn().mockResolvedValue(undefined) }));
 
-it('places the action outside the report frame and exports unselected tab content', async () => {
+it('places one action outside the report even when multiple tabs declare an export', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const host = document.createElement('div');
   const toolbar = document.createElement('div');
@@ -20,13 +20,14 @@ it('places the action outside the report frame and exports unselected tab conten
           toolbar,
           getSurface: () => host,
           source:
-            'root = Tabs([one, two])\none = TabItem("one", "第一页", [PlainText("第一项")])\ntwo = TabItem("two", "第二页", [PlainText("第二项")])',
-          children: createElement(ExportDocxView, { props: { fileName: '结果.docx' } } as never),
+            'root = Tabs([one, two])\none = TabItem("one", "第一页", [PlainText("第一项"), ExportDocx("结果.docx")])\ntwo = TabItem("two", "第二页", [PlainText("第二项"), ExportDocx("重复.docx")])',
+          children: createElement(ExportDocxView),
         }),
       ),
     );
     expect(host.querySelector('button')).toBeNull();
-    expect(toolbar.querySelector('button')?.textContent).toContain('导出 DOCX');
+    expect(toolbar.querySelectorAll('button')).toHaveLength(1);
+    expect(toolbar.querySelector('button')?.textContent).toContain('导出 Word');
     await act(async () => toolbar.querySelector('button')!.click());
     const [surface, name] = vi.mocked(exportInterfaceToDocx).mock.calls.at(-1)!;
     expect(surface.textContent).toContain('第一项');

@@ -10,7 +10,7 @@ import {
   type IChatMessage,
 } from '@renderer/services/ai';
 import { momoOpenuiLibrary } from './openui-library';
-import { normalizeOpenuiSource } from './openui-source';
+import { normalizeOpenuiSource, recoverOpenuiFormButtons } from './openui-source';
 
 export interface ICustomToolGenerationOptions {
   temperature?: number;
@@ -84,7 +84,17 @@ export function validateGeneratedView(
   if (!source) return '生成内容为空';
   if (kind === 'html') {
     try {
-      splitToolPage(source);
+      const page = splitToolPage(source);
+      if (
+        /\b(?:window\.)?momo\.invoke\s*\(/.test(page.content) &&
+        !Object.keys(page.actions || {}).length
+      )
+        return '业务按钮需要声明 momo-actions 执行配置';
+      for (const match of page.content.matchAll(
+        /\b(?:window\.)?momo\.invoke\s*\(\s*["']([a-zA-Z][\w-]*)["']/g,
+      ))
+        if (!Object.hasOwn(page.actions || {}, match[1]))
+          return '业务按钮引用了未声明的操作：' + match[1];
     } catch (error) {
       return (error as Error).message;
     }
@@ -119,7 +129,12 @@ export function buildCustomToolGenerationMessages(
         kind === 'openui'
           ? openuiPrompt(context)
           : context === 'chat'
-            ? getBuiltinSkillPrompt('customToolHtml', { visualDesign: visualDesignPrompt(context) })
+            ? [
+                getBuiltinSkillPrompt('customToolPage'),
+                getBuiltinSkillPrompt('customToolHtml', {
+                  visualDesign: visualDesignPrompt(context),
+                }),
+              ].join('\n')
             : getBuiltinSkillPrompt('customToolPage'),
     },
     ...history.filter((message) => message.role !== 'system'),
@@ -175,6 +190,13 @@ export async function generateCustomToolView(
     options.abortSignal?.throwIfAborted();
     content = stripGeneratedView(repairedOutput, kind);
     validationError = validateGeneratedView(content, kind);
+    if (validationError && options.context === 'chat') {
+      const recovered = recoverOpenuiFormButtons(content);
+      if (recovered !== content) {
+        content = recovered;
+        validationError = null;
+      }
+    }
   }
   if (validationError) throw new Error(validationError);
   return publish(content, 'complete');

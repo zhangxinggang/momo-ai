@@ -6,6 +6,7 @@
   flex-direction: column;
   overflow: hidden;
   background: hsl(var(--card));
+  container: chat-workbench / inline-size;
 }
 
 .workspace-tabs {
@@ -13,7 +14,7 @@
   flex: none;
   align-items: center;
   min-width: 0;
-  height: 42px;
+  min-height: 42px;
   padding: 5px 8px;
   overflow: hidden;
   border-bottom: 1px solid hsl(var(--border));
@@ -25,14 +26,9 @@
   display: flex;
   flex: 1 1 auto;
   align-items: center;
+  flex-wrap: wrap;
   gap: 3px;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.workspace-tab-list::-webkit-scrollbar {
-  display: none;
 }
 
 .workspace-tab {
@@ -67,8 +63,14 @@
   border-color: hsl(var(--border));
 }
 
-.workspace-tab-new {
-  padding-right: 10px;
+@container chat-workbench (max-width: 420px) {
+  .workspace-tab {
+    padding-inline: 6px;
+  }
+
+  .workspace-tab > svg {
+    display: none;
+  }
 }
 
 .workspace-tab-actions {
@@ -92,12 +94,6 @@
   overflow: hidden;
 }
 
-.new-panel {
-  width: 100%;
-  padding: 22px 18px;
-}
-
-.new-panel-label,
 .review-list-title {
   margin-bottom: 10px;
   color: hsl(var(--muted-foreground));
@@ -107,53 +103,212 @@
   text-transform: uppercase;
 }
 
-.new-panel-list {
+.turnDesk {
+  --desk-accent: hsl(var(--primary));
   display: grid;
-  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  align-content: start;
+  gap: 14px;
+  overflow: auto;
+  padding: clamp(12px, 3vw, 22px);
 }
 
-.new-panel-item {
+.turnHeading {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+
+  h2 { margin: 0; font-size: 17px; line-height: 1.4; }
+  p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  > span { color: hsl(var(--muted-foreground)); font-size: 12px; }
+}
+
+.turnFailure {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid hsl(var(--destructive) / .3);
+  border-inline-start: 3px solid hsl(var(--destructive));
+  border-radius: 8px;
+  background: hsl(var(--destructive) / .05);
+  min-width: 0;
+
+  p { margin: 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9rem; overflow: auto; }
+}
+
+.turnFailureTitle {
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 10px;
+  gap: 7px;
+  color: hsl(var(--destructive));
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.turnActions,
+.turnPrimary,
+.turnSecondary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.turnActions { flex-wrap: wrap; }
+.retryModel { flex: 1 1 136px; min-width: 0; max-width: 220px; }
+
+.turnPrimary,
+.turnSecondary {
+  flex: none;
+  min-height: 32px;
+  padding: 4px 9px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 6px;
+  color: hsl(var(--foreground));
+  background: hsl(var(--background));
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.turnPrimary {
+  border-color: transparent;
+  color: hsl(var(--primary-foreground));
+  background: var(--desk-accent);
+}
+
+.turnPrimary:disabled,
+.turnSecondary:disabled { opacity: .6; cursor: default; }
+
+.turnShortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 198px), 1fr));
+  gap: 8px;
+
+  > button {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr) 14px;
+    gap: 9px;
+    align-items: center;
+    min-height: 57px;
+    padding: 9px 10px;
+    border: 1px solid hsl(var(--border));
+    border-radius: 8px;
+    background: hsl(var(--background));
+    color: hsl(var(--foreground));
+    text-align: left;
+    cursor: pointer;
+  }
+
+  > button:hover { background: hsl(var(--accent)); border-color: var(--desk-accent); }
+  svg:first-child { color: var(--desk-accent); }
+}
+
+.turnResources {
+  display: grid;
+  gap: 0;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+
+  &:empty { display: none; }
+
+  li {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    min-height: 54px;
+    border-top: 1px solid hsl(var(--border));
+    padding: 8px 0;
+    overflow-wrap: anywhere;
+  }
+
+  li:last-child { border-bottom: 1px solid hsl(var(--border)); }
+  svg { color: var(--desk-accent); }
+}
+
+.turnShortcuts,
+.turnResources {
+  strong, small { display: block; }
+  strong { font-size: 13px; }
+  small { color: hsl(var(--muted-foreground)); font-size: 11px; }
+}
+
+.turnEmpty { color: hsl(var(--muted-foreground)); margin: 0; font-size: 13px; }
+
+.activityGroups {
+  border: 1px solid hsl(var(--border));
+  border-radius: 10px;
+  background: hsl(var(--background));
+
+  > details { padding: 1px 12px 11px; }
+  > details + details { border-top: 1px solid hsl(var(--border)); }
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    list-style: none;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 650;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary svg:last-child { margin-left: auto; color: hsl(var(--muted-foreground)); }
+  details:not([open]) { padding-bottom: 0; }
+  details:not([open]) summary svg:last-child { transform: rotate(-90deg); }
+  summary small { font-weight: 500; color: hsl(var(--muted-foreground)); }
+}
+
+.activityTasks,
+.activityFiles {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.activityTasks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-block: 2px;
+  overflow-wrap: anywhere;
+
+  svg { flex: none; margin-top: 2px; color: hsl(var(--muted-foreground)); }
+  &[data-status='completed'] svg { color: #248171; }
+  &[data-status='running'] svg { color: var(--desk-accent); }
+}
+
+.activityFiles button {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
   border: 0;
-  border-radius: 9px;
+  padding: 4px 5px;
+  border-radius: 5px;
   background: transparent;
   color: hsl(var(--foreground));
   text-align: left;
   cursor: pointer;
+  overflow-wrap: anywhere;
+
+  svg { flex: none; margin-top: 2px; color: var(--desk-accent); }
+  &:hover { background: hsl(var(--accent)); }
 }
 
-.new-panel-item:hover {
-  background: hsl(var(--accent));
+.activitySkills .turnResources {
+  li { min-height: 40px; padding: 4px 0; border: none; }
+  .turnSecondary { min-height: 26px; }
 }
 
-.new-panel-item-icon {
-  display: grid;
-  flex: none;
-  width: 30px;
-  height: 30px;
-  place-items: center;
-  border: 1px solid hsl(var(--border));
-  border-radius: 8px;
-  background: hsl(var(--background));
-}
-
-.new-panel-item strong,
-.new-panel-item small {
-  display: block;
-}
-
-.new-panel-item strong {
-  font-size: 13px;
-}
-
-.new-panel-item small {
-  margin-top: 2px;
-  color: hsl(var(--muted-foreground));
-  font-size: 11px;
+.turnDesk button:focus-visible,
+.activityGroups summary:focus-visible,
+.workspace-tab:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: -2px;
 }
 
 .browser,

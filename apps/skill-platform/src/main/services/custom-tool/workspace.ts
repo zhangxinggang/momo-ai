@@ -390,8 +390,21 @@ export class CustomToolWorkspaceService {
           }
         : {}),
     };
-    writeAtomic(path.join(directory, DEFINITION_FILE), JSON.stringify(definition, null, 2));
-    if (kind === 'openui') writeAtomic(path.join(directory, OPENUI_FILE), '');
+    try {
+      writeAtomic(path.join(directory, DEFINITION_FILE), JSON.stringify(definition, null, 2));
+      if (input.template) {
+        if (kind !== 'openui' || !['openui', 'html'].includes(input.template.kind))
+          throw new Error('无效的界面模板');
+        this.saveDocument(path.relative(this.ensureRoot(), directory), {
+          kind: input.template.kind,
+          content: input.template.content,
+          components: {},
+        });
+      } else if (kind === 'openui') writeAtomic(path.join(directory, OPENUI_FILE), '');
+    } catch (error) {
+      fs.rmSync(directory, { recursive: true, force: true });
+      throw error;
+    }
     return {
       id: path.relative(this.ensureRoot(), directory).replace(/\\/g, '/'),
       name: path.basename(directory),

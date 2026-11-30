@@ -16,6 +16,8 @@ flowchart LR
   FileTask --> Execute
   Sources --> Execute
   Catalog[当前项目的技能命令目录] -->|名称与实际版本| Execute
+  Execute -->|无技能与附件的表单动作| Generate[共享 Main 模型调用]
+  Generate --> Result
   Execute --> Position[共享 buildSlashInvocationToken / 保留行内位置]
   Position -->|apiInput 含 token / invocations 同步 token| Runtime[共享 harnessPort / executeRuntimeTurn]
   Runtime --> IPC[现有 Agent Runtime IPC]
@@ -33,7 +35,7 @@ flowchart LR
   Result --> Preview[产物 FilePreview / ExportDocx]
 ```
 
-任务独立于主聊天，首次执行绑定项目供重试和后续提问使用，复用当前模型、项目资源、上传存储、运行时协议与审批机制，没有新增私有执行 IPC。`executeToolTask` 的结果阶段拒绝再次返回输入任务组件；工具定义阶段允许这些组件。原文件和产物仅通过准入 SourceRef 访问，缓存不保存文件字节。
+任务独立于主聊天，首次执行绑定项目供重试和后续提问使用，复用当前模型、项目资源、上传存储、运行时协议与审批机制，直接模型任务使用 agentRuntime 的模型调用与停止接口。`executeToolTask` 的结果阶段拒绝再次返回输入任务组件；工具定义阶段允许这些组件。原文件和产物仅通过准入 SourceRef 访问，缓存不保存文件字节。
 
 工具定义中的技能名先从当前项目目录解析出资源 ID 和 revision，再通过 `@momo/aichat` 的共用序列化函数生成行内 token；程序化调用补到输入开头，编辑器已选 token 保留原位置。`apiInput` 与 `invocations[].token` 一致，`displayInput` 转为可读命令名，资源只在 Main 展开。工具创建输入框不再提前把 token 转成纯文本；主进程仍拒绝资源变更、失效引用和缺少位置的请求。
 

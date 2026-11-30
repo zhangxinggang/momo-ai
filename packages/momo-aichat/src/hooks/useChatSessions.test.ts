@@ -420,9 +420,12 @@ describe('chat interface mode history', () => {
     await act(async () =>
       state.sendMessage('分析新文件', undefined, { sourceRefs: [replacement] }),
     );
-    await act(async () => state.retryAssistantReply(retryId));
+    await act(async () => state.retryAssistantReply(retryId, 'backup-model'));
     expect(services.viewGeneration!.generate).toHaveBeenLastCalledWith(
-      expect.objectContaining({ sources: [{ ...ref, content: '本会话真实附件正文' }] }),
+      expect.objectContaining({
+        modelId: 'backup-model',
+        sources: [{ ...ref, content: '本会话真实附件正文' }],
+      }),
       expect.any(Function),
     );
     expect(services.uploadFiles).not.toHaveBeenCalled();

@@ -117,6 +117,45 @@ describe('input mode menu', () => {
     vi.unstubAllGlobals();
   });
 
+  it('previews an uploaded file before sending and keeps removal independent', async () => {
+    const sourceRef = {
+      sourceId: 'source:uploaded',
+      revision: '1',
+      name: '附件.pdf',
+      mimeType: 'application/pdf',
+      encoding: 'base64' as const,
+      size: 30,
+    };
+    const onOpenAttachment = vi.fn();
+    const onRemoveAttachment = vi.fn();
+    await act(async () =>
+      root.render(
+        React.createElement(ChatInputPanel, {
+          value: '',
+          onChange: vi.fn(),
+          onSend: vi.fn(),
+          onOpenAttachment,
+          onRemoveAttachment,
+          attachments: [
+            {
+              id: 'uploaded',
+              name: sourceRef.name,
+              size: sourceRef.size,
+              mime: sourceRef.mimeType,
+              ext: 'pdf',
+              snippet: '',
+              sourceRef,
+            },
+          ],
+        }),
+      ),
+    );
+    await click(container.querySelector('button[aria-label="预览 附件.pdf"]'));
+    await click(container.querySelector('button[aria-label="移除附件"]'));
+    expect(onOpenAttachment).toHaveBeenCalledExactlyOnceWith(sourceRef);
+    expect(onRemoveAttachment).toHaveBeenCalledExactlyOnceWith('uploaded');
+  });
+
   it('opens mode choices from +, selects plan or UI, and provides the matching close chip', async () => {
     await render();
     await click(container.querySelector('button[aria-label="添加与指令"]'));

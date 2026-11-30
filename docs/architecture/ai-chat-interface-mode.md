@@ -24,6 +24,8 @@ flowchart LR
   SkillOutput -->|viewRequested| RuntimeProjector[projectRuntimeView / 通用校验]
   RuntimeProjector --> Message
   State -->|未调用技能或命令的界面请求| Adapter[createChatViewGenerator]
+  Adapter -->|创建标书审查工具| BidTemplate[内置标书审查页面]
+  BidTemplate --> Message
   Upload[uploadHarnessAttachments] --> Sources[原文件 Source Store / 显式引用快照]
   Sources --> Harness
   Harness --> Temp[应用 temp / sessionId 中的生成文件]
@@ -46,6 +48,9 @@ flowchart LR
   Message --> Preview[ChatGeneratedView]
   Preview --> OpenUI[CustomToolOpenUIPreview]
   Preview --> HTML[sandbox HTML iframe]
+  HTML -->|声明的执行动作| PageRuntime[CustomToolPagePreview]
+  Preview -->|选择目录与名称| Template[按消息版本提取空白模板]
+  Template -->|createFile / template| ToolboxFiles[工具箱目录与执行配置]
   Library[momoOpenuiLibrary<br/>生成与校验共用 schema] --> Generator
   Library --> RuntimeProjector
   Library --> OpenUI
@@ -59,7 +64,8 @@ flowchart LR
   OpenUI --> FilePreview[FilePreview / momo-file-editor]
   Sources -->|generatedView 准入 sourceRefs| FilePreview
   Toolbox -->|显式 Skill/Command 与附件 sourceRefs| Harness
-  OpenUI -->|ExportDocx Portal| Toolbar[ChatGeneratedView 共用工具栏 / 左侧导出 / 右侧全屏]
+  OpenUI -->|整图选取首个 ExportDocx| Toolbar[ChatGeneratedView 界面工具栏]
+  PageRuntime -->|报告导出 / 历史报告| Toolbar
   Toolbar --> ExportDocx[ExportDocx 完整报告导出]
   ExportDocx --> ExportGraph[解析完整 OpenUI 图 / 全页签与全表格]
   ExportGraph --> DocxBlob[格式化 DOCX Blob 下载]
@@ -73,7 +79,7 @@ flowchart LR
 
 生成、最终校验和实际预览共用 `momoOpenuiLibrary`。通用能力包括支持嵌套及稳定选择的 Tabs、独立滚动的 SplitPane、字面 PlainText 和 FilePreview；业务页签、字段及显隐由技能约束。聊天预览采用浅色呈现，工具箱保留自身主题。FilePreview 只从本轮界面准入的附件或生成产物引用中选取 sourceId，经 Source Store 读取实际文件字节，交给 momo-file-editor；Worker/WASM 根地址使用系统配置。
 
-`ChatGeneratedView` 将外部工具栏容器传给 `CustomToolOpenUIPreview`，`ExportDocxView` 通过 Portal 插入与全屏按钮相同的一行；独立工具箱预览保留内部导出工具栏。每个 OpenUI 预览以 `useId` 生成独立主题作用域，ThemeProvider 仅向该实例注入颜色变量，避免同时挂载的深色工具箱覆盖浅色聊天表格。历史界面重新渲染时同样使用隔离主题。
+`ChatGeneratedView` 为 OpenUI 和 HTML 报告提供同一工具栏。OpenUI 从完整组件图读取首个导出声明，嵌套任务结果复用外层工具栏。HTML 从校验后的结构化报告导出。Word 导出与全屏同列，独立工作台的 HTML 报告在标题旁提供导出。每个 OpenUI 预览以 `useId` 生成独立主题作用域，ThemeProvider 仅向该实例注入颜色变量。
 
 文件上传字段使用 `FileInput`，经 `viewGeneration.render` 注入的 `attachFiles` 回调加入聊天待发送附件；历史上传文本字段兼容转为文件选择器。生成界面的 Button/Form 动作经 `onAction → submit` 进入聊天发送流程，携带表单值、原界面消息 ID 和待发送附件。上传或生成中按钮禁用，失败显示可重试提示。详见 [文件选择与执行续接](./chat-file-interactions.md)。
 
@@ -91,6 +97,12 @@ flowchart LR
   Schema[momoOpenuiLibrary 组件参数顺序] --> Normalize
   Normalize --> Validate[共享 Parser 校验]
   Validate --> Preview[Renderer 预览]
+  Validate -->|聊天 Form 缺少按钮组| FormFallback[保留字段并补齐空 Buttons]
+  FormFallback -->|修复后重新校验| Validate
 ```
 
-规范化按组件 Schema 将 `gap="m"` 或 `gap: "m"` 等命名参数转换为位置参数，缺失的可选位置填 null；字符串、对象内容、嵌套组件及真正的变量引用保持语义。未结束的流式调用暂不改写。未知属性或重复赋值仍交给校验和修复处理，未声明引用去重显示。聊天投影、直接生成与历史界面预览使用同一规范化函数。
+规范化按组件 Schema 将 `gap="m"` 或 `gap: "m"` 等命名参数转换为位置参数，缺失的可选位置填 null。字符串、对象内容、嵌套组件、变量引用及未结束的流式调用保留各自语义。未知属性或重复赋值由 Parser 校验，未声明引用去重显示。
+
+已结束的聊天界面中，如果 `Form` 的按钮组位置为 null 或引用未声明，宿主可补齐 `Buttons([])` 并重新校验整份界面，保留原字段。历史界面预览也按同一规则恢复。
+
+成功的界面只展示预览和界面操作。保存到工具箱从该条消息的定义提取可复用模板，已有业务结果改为可重新填写和执行的输入界面，生成校验完成后创建工具。运行快照和 Source Store 引用保留在原会话。

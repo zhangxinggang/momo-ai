@@ -1,14 +1,23 @@
-import { MarkdownRenderer, type IChatMessage } from '@momo/aichat';
+import { splitToolPage } from '@/shared/tool-page';
+import { type IChatMessage } from '@momo/aichat';
 import { ViewportPortal } from '@momo/markdown';
-import { runtimeViewNotes } from '@renderer/services/aichat/runtime-view';
+
 import { subscribeFullscreenChanged } from '@renderer/services/desktop/ipc-events';
 import { setWindowFullscreen } from '@renderer/services/desktop/window';
+import {
+  normalizeOpenuiSource,
+  recoverOpenuiFormButtons,
+} from '@renderer/services/custom-tool/openui-source';
 import { Alert, App, Button, Tooltip } from 'antd';
 import { Maximize2Icon, Minimize2Icon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { CustomToolOpenUIPreview } from '../../Toolbox/CustomToolOpenUIPreview';
 
 import styles from './index.module.less';
+
+const CustomToolPagePreview = lazy(() =>
+  import('../../Toolbox/CustomToolPagePreview').then((m) => ({ default: m.CustomToolPagePreview })),
+);
 
 export function ChatGeneratedView({
   message,
@@ -65,14 +74,38 @@ export function ChatGeneratedView({
   const view = message.generatedView;
   if (!view) return null;
   const streaming = Boolean(message.isLoading);
-  const notes = message.runId && view.kind === 'openui' ? runtimeViewNotes(message.content) : '';
+  let content = view.content;
+  let errorMessage = view.errorMessage;
+  if (
+    view.kind === 'openui' &&
+    view.status === 'error' &&
+    !streaming &&
+    errorMessage &&
+    /未解析引用|required field "\/buttons" cannot be null/.test(errorMessage)
+  ) {
+    const normalized = normalizeOpenuiSource(content);
+    const recovered = recoverOpenuiFormButtons(normalized);
+    if (recovered !== normalized) {
+      content = recovered;
+      errorMessage = undefined;
+    }
+  }
+  let page;
+  let pageError = '';
+  if (view.kind === 'html' && view.status === 'complete') {
+    try {
+      page = splitToolPage(view.content);
+    } catch (error) {
+      pageError = error instanceof Error ? error.message : '执行配置无效';
+    }
+  }
   const statusText = streaming
     ? view.status === 'repairing'
       ? '正在修复并重新校验界面…'
       : '正在生成界面…'
     : view.status === 'stopped'
       ? '已停止生成，保留当前预览'
-      : view.status === 'error'
+      : view.status === 'error' && content === view.content
         ? '界面生成失败'
         : '';
 
@@ -80,8 +113,10 @@ export function ChatGeneratedView({
     <ViewportPortal active={fullscreen}>
       <section
         className={`${styles.card} ${fullscreen ? styles.fullscreen : ''}`}
+        id={`generated-view-${message.id}`}
         aria-label='生成的界面'>
         <div className={styles.toolbar}>
+          <span className={styles.toolbarTitle}>界面预览</span>
           <div className={styles.exportActions} ref={setExportToolbar} aria-label='报告操作' />
           <Tooltip title={fullscreen ? '退出全屏（Esc）' : '全屏展示'}>
             <Button
@@ -98,11 +133,11 @@ export function ChatGeneratedView({
             {statusText}
           </div>
         ) : null}
-        {view.errorMessage ? <Alert type='error' message={view.errorMessage} showIcon /> : null}
+        {errorMessage ? <Alert type='error' message={errorMessage} showIcon /> : null}
         {view.kind === 'openui' ? (
           <CustomToolOpenUIPreview
             runtimeKey={`chat:${message.id}`}
-            content={view.content}
+            content={content}
             title='聊天界面预览'
             components={{}}
             streaming={streaming}
@@ -113,6 +148,18 @@ export function ChatGeneratedView({
             onSubmit={onSubmit}
             busy={busy}
           />
+        ) : pageError ? (
+          <Alert type='error' message={pageError} />
+        ) : page?.actions ? (
+          <Suspense fallback={<div role='status'>加载界面…</div>}>
+            <CustomToolPagePreview
+              toolId={`chat:${message.id}`}
+              title='聊天界面预览'
+              content={page.content}
+              actions={page.actions}
+            exportToolbar={exportToolbar}
+            />
+          </Suspense>
         ) : view.content ? (
           <iframe
             className={styles.frame}
@@ -121,9 +168,6 @@ export function ChatGeneratedView({
             sandbox='allow-scripts allow-forms allow-modals allow-popups'
             referrerPolicy='no-referrer'
           />
-        ) : null}
-        {notes ? (
-          <MarkdownRenderer instanceKey={`${message.id}-notes`} content={notes} theme='light' />
         ) : null}
       </section>
     </ViewportPortal>

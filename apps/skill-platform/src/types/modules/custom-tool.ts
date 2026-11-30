@@ -19,6 +19,7 @@ export type ECustomToolDataMode = 'static' | 'api';
 
 export interface ICustomToolCreateInput {
   kind: 'openui' | 'web' | 'plugin';
+  template?: { kind: ECustomToolGeneratedViewKind; content: string };
   url?: string;
   identifier?: string;
 }

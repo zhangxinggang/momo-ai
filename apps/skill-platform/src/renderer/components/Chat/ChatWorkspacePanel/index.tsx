@@ -1,96 +1,65 @@
+import { splitToolPage } from '@/shared/tool-page';
 import type { IChatMessage, IChatSourceRef } from '@momo/aichat';
 import { BinaryFilePreview, downloadFileBuffer } from '@momo/file-editor';
 import { Alert, Button, Input, Select } from 'antd';
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
+  BookOpenIcon,
+  ClipboardCheckIcon,
   DownloadIcon,
   FileCode2Icon,
   FileTextIcon,
   FolderOpenIcon,
   Globe2Icon,
   HouseIcon,
+  MessagesSquareIcon,
+  PackageIcon,
   PlusIcon,
   RotateCwIcon,
   SearchCodeIcon,
   XIcon,
 } from 'lucide-react';
-import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createElement, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { SkillFileEditor } from '@renderer/components/Skill/SkillFileEditor';
 import { harnessSourceStore } from '@renderer/services/agent-runtime/client';
-import type { WorkspacePanelRequest } from '@renderer/services/chat/workspace-panel';
+import { createBidReviewView } from '@renderer/services/aichat/bid-review-template';
+import {
+  finishBrowserBinding,
+  type WorkspacePanelRequest,
+} from '@renderer/services/chat/workspace-panel';
 import { fetchFilePreviewBaseUrl } from '@renderer/services/system';
+import { useToolTaskStore } from '@renderer/store/tool-task';
 import { ReviewPanel } from '../ChatFileChanges/ReviewPanel';
 
 import styles from './index.module.less';
+import { TurnOverview, TurnSkills, TurnTools } from './TurnWorkspace';
+import { selectWorkspaceTurn, workspaceFailureReason } from './turn-workspace';
 
-export type EWorkspacePanelTab = 'review' | 'browser' | 'files' | 'new';
+const CustomToolPagePreview = lazy(() =>
+  import('../../Toolbox/CustomToolPagePreview').then((module) => ({
+    default: module.CustomToolPagePreview,
+  })),
+);
+const bidReviewPage = splitToolPage(createBidReviewView().content);
+
+export type EWorkspacePanelTab = 'overview' | 'review' | 'browser' | 'files' | 'skills' | 'tools' | 'bid-review';
 
 export interface IWorkspacePanelTab {
-  id: Exclude<EWorkspacePanelTab, 'new'>;
+  id: Exclude<EWorkspacePanelTab, 'overview'>;
   label: string;
 }
 
-const PANEL_ITEMS: Array<{
-  id: Exclude<EWorkspacePanelTab, 'new'>;
-  label: string;
-  description: string;
-  icon: typeof FileCode2Icon;
-}> = [
-  {
-    id: 'review',
-    label: '审阅',
-    description: '查看并校正 AI 修改过的文件',
-    icon: FileCode2Icon,
-  },
-  {
-    id: 'browser',
-    label: '浏览器',
-    description: '在工作区旁查询资料',
-    icon: Globe2Icon,
-  },
-  {
-    id: 'files',
-    label: '文件管理器',
-    description: '浏览和编辑当前工作区文件',
-    icon: FolderOpenIcon,
-  },
-];
-
-function iconForTab(tab: Exclude<EWorkspacePanelTab, 'new'>) {
-  if (tab === 'review') return FileCode2Icon;
-  if (tab === 'browser') return Globe2Icon;
-  return FolderOpenIcon;
-}
-
-function NewPanel({ onOpen }: { onOpen: (tab: Exclude<EWorkspacePanelTab, 'new'>) => void }) {
-  return (
-    <div className={styles['new-panel']}>
-      <div className={styles['new-panel-label']}>新建</div>
-      <div className={styles['new-panel-list']}>
-        {PANEL_ITEMS.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              className={styles['new-panel-item']}
-              key={item.id}
-              onClick={() => onOpen(item.id)}
-              type='button'>
-              <span className={styles['new-panel-item-icon']}>
-                <Icon aria-hidden size={17} />
-              </span>
-              <span>
-                <strong>{item.label}</strong>
-                <small>{item.description}</small>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
+const PANEL_ITEMS = [
+  { id: 'overview', label: '本轮', icon: MessagesSquareIcon },
+  { id: 'review', label: '审阅', icon: FileCode2Icon },
+  { id: 'browser', label: '浏览器', icon: Globe2Icon },
+  { id: 'files', label: '文件管理器', icon: FolderOpenIcon },
+  { id: 'skills', label: '技能', icon: BookOpenIcon },
+  { id: 'tools', label: '工具', icon: PackageIcon },
+  { id: 'bid-review', label: '标书审查', icon: ClipboardCheckIcon },
+] as const;
 
 interface IBrowserTab {
   id: string;
@@ -133,56 +102,142 @@ function browserTitle(url: string): string {
   }
 }
 
+function sameAddress(a: string, b: string) {
+  try {
+    return new URL(a).href === new URL(b).href;
+  } catch {
+    return a === b;
+  }
+}
+
+function BrowserGuest({
+  tab,
+  active,
+  binding,
+  update,
+  fail,
+}: {
+  tab: IBrowserTab;
+  active: boolean;
+  binding?: { key: string; url: string };
+  update: (url: string, title: string) => void;
+  fail: (error: string) => void;
+}) {
+  const ref = useRef<Electron.WebviewTag | null>(null);
+  const callbacks = useRef({ update, fail });
+  callbacks.current = { update, fail };
+  const [login, setLogin] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const guest = ref.current!;
+    const navigate = () => {
+      const url = guest.getURL();
+      if (/^https?:\/\//i.test(url))
+        callbacks.current.update(url, guest.getTitle() || browserTitle(url));
+    };
+    const loaded = () => {
+      navigate();
+      setReady(true);
+    };
+    const failed = (event: Electron.DidFailLoadEvent) => {
+      if (event.errorCode !== -3 && event.isMainFrame)
+        callbacks.current.fail(event.errorDescription);
+    };
+    guest.addEventListener('did-navigate', navigate);
+    guest.addEventListener('did-navigate-in-page', navigate);
+    guest.addEventListener('dom-ready', loaded);
+    guest.addEventListener('did-fail-load', failed);
+    return () => {
+      guest.removeEventListener('did-navigate', navigate);
+      guest.removeEventListener('did-navigate-in-page', navigate);
+      guest.removeEventListener('dom-ready', loaded);
+      guest.removeEventListener('did-fail-load', failed);
+    };
+  }, []);
+  function finish() {
+    if (!binding || !ref.current) return;
+    const url = ref.current.getURL();
+    if (!/^https?:\/\//i.test(url)) return;
+    finishBrowserBinding(binding.key, { guestId: ref.current.getWebContentsId(), url });
+    setLogin(false);
+  }
+  useEffect(() => {
+    let disposed = false;
+    if (ready && binding) {
+      const guest = ref.current!;
+      void guest
+        .executeJavaScript("Boolean(document.querySelector('input[type=password]'))")
+        .then((password) => {
+          if (disposed) return;
+          if (password || !sameAddress(guest.getURL(), binding.url)) setLogin(true);
+          else finish();
+        })
+        .catch(() => {
+          if (!disposed) setLogin(true);
+        });
+    }
+    return () => {
+      disposed = true;
+    };
+  }, [binding?.key, ready]);
+  return (
+    <div
+      aria-hidden={!active}
+      style={{
+        display: 'flex',
+        position: active ? 'relative' : 'absolute',
+        inset: 0,
+        opacity: active ? 1 : 0,
+        pointerEvents: active ? 'auto' : 'none',
+        zIndex: active ? 1 : 0,
+        flex: 1,
+        minHeight: 0,
+        flexDirection: 'column',
+      }}>
+      {login && binding && <Button onClick={finish}>完成登录后，使用当前页面继续</Button>}
+      {createElement('webview', {
+        className: styles['browser-frame'],
+        ref,
+        src: tab.frameAddress,
+        partition: 'persist:momo-chat-browser',
+        title: tab.title,
+      })}
+    </div>
+  );
+}
+
 function BrowserPanel({ request }: { request?: WorkspacePanelRequest | null }) {
   const [tabs, setTabs] = useState<IBrowserTab[]>(() => [createBrowserTab()]);
   const [activeId, setActiveId] = useState(() => tabs[0].id);
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? tabs[0];
-  const guestRef = useRef<Electron.WebviewTag | null>(null);
   const [browserError, setBrowserError] = useState('');
+  const [binding, setBinding] = useState<{ tabId: string; key: string; url: string }>();
+  const handled = useRef<number | undefined>(undefined);
   useEffect(() => {
-    setBrowserError('');
-    const guest = guestRef.current;
-    if (!guest) return;
-    const navigate = () => {
-      const url = guest.getURL();
-      if (!/^https?:\/\//i.test(url)) return;
-      setTabs((current) =>
-        current.map((tab) =>
-          tab.id !== activeId || tab.address === url
-            ? tab
-            : {
-                ...tab,
-                address: url,
-                title: guest.getTitle() || browserTitle(url),
-                history: [...tab.history.slice(0, tab.historyIndex + 1), url],
-                historyIndex: tab.historyIndex + 1,
-              },
-        ),
-      );
-    };
-    const fail = (event: Electron.DidFailLoadEvent) => {
-      if (event.errorCode !== -3 && event.isMainFrame) setBrowserError(event.errorDescription);
-    };
-    guest.addEventListener('did-navigate', navigate);
-    guest.addEventListener('did-navigate-in-page', navigate);
-    guest.addEventListener('did-fail-load', fail);
-    return () => {
-      guest.removeEventListener('did-navigate', navigate);
-      guest.removeEventListener('did-navigate-in-page', navigate);
-      guest.removeEventListener('did-fail-load', fail);
-    };
-  }, [activeId, activeTab.frameKey]);
-  useEffect(() => {
-    if (request?.tab !== 'browser') return;
-    const tab = createBrowserTab();
-    tab.address = request.url;
-    tab.frameAddress = request.url;
-    tab.history = [request.url];
-    tab.title = browserTitle(request.url);
-    setTabs((current) => [...current, tab]);
+    if (request?.tab !== 'browser' || handled.current === request.id) return;
+    handled.current = request.id;
+    let tab = tabs.find((item) => sameAddress(item.address, request.url));
+    if (!tab) {
+      tab = {
+        ...createBrowserTab(),
+        address: request.url,
+        frameAddress: request.url,
+        title: browserTitle(request.url),
+        history: [request.url],
+      };
+      const newTab = tab;
+      setTabs((current) => [...current, newTab]);
+    }
     setActiveId(tab.id);
+    if (request.bindingKey)
+      setBinding({ tabId: tab.id, key: request.bindingKey, url: request.url });
   }, [request?.id]);
-
+  useEffect(
+    () => () => {
+      if (binding) finishBrowserBinding(binding.key);
+    },
+    [binding],
+  );
   const updateActive = (updater: (tab: IBrowserTab) => IBrowserTab) => {
     setTabs((current) => current.map((tab) => (tab.id === activeId ? updater(tab) : tab)));
   };
@@ -220,17 +275,9 @@ function BrowserPanel({ request }: { request?: WorkspacePanelRequest | null }) {
     setTabs((current) => [...current, tab]);
     setActiveId(tab.id);
   };
-  const selectTab = (id: string) => {
-    if (id === activeId) return;
-    setTabs((current) =>
-      current.map((tab) =>
-        tab.id === id ? { ...tab, frameAddress: tab.address, frameKey: tab.frameKey + 1 } : tab,
-      ),
-    );
-    setActiveId(id);
-  };
-
+  const selectTab = setActiveId;
   const closeTab = (id: string) => {
+    if (binding?.tabId === id) setBinding(undefined);
     setTabs((current) => {
       if (current.length === 1) {
         const replacement = createBrowserTab();
@@ -242,7 +289,7 @@ function BrowserPanel({ request }: { request?: WorkspacePanelRequest | null }) {
       if (id === activeId) {
         const nextId = next[Math.max(0, index - 1)]?.id ?? next[0].id;
         setActiveId(nextId);
-        return next.map((tab) => (tab.id === nextId ? { ...tab, frameAddress: tab.address } : tab));
+        return next;
       }
       return next;
     });
@@ -333,16 +380,35 @@ function BrowserPanel({ request }: { request?: WorkspacePanelRequest | null }) {
           页面加载失败：{browserError}，可刷新重试。
         </div>
       ) : null}
-      {createElement('webview', {
-        className: styles['browser-frame'],
-        key: `${activeTab.id}-${activeTab.frameKey}`,
-        ref: (element: Electron.WebviewTag | null) => {
-          guestRef.current = element;
-        },
-        src: activeTab.frameAddress,
-        partition: 'persist:momo-chat-browser',
-        title: activeTab.title,
-      })}
+      <div style={{ display: 'flex', position: 'relative', minHeight: 0, flex: 1 }}>
+        {tabs.map((tab) => (
+          <BrowserGuest
+            key={tab.id + '-' + tab.frameKey}
+            tab={tab}
+            active={activeId === tab.id}
+            binding={binding?.tabId === tab.id ? binding : undefined}
+            fail={(error) => {
+              if (activeId === tab.id) setBrowserError(error);
+              if (binding?.tabId === tab.id) setBinding(undefined);
+            }}
+            update={(address, title) =>
+              setTabs((current) =>
+                current.map((item) =>
+                  item.id !== tab.id || item.address === address
+                    ? item
+                    : {
+                        ...item,
+                        address,
+                        title,
+                        history: [...item.history.slice(0, item.historyIndex + 1), address],
+                        historyIndex: item.historyIndex + 1,
+                      },
+                ),
+              )
+            }
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -355,13 +421,9 @@ function FileManagerPanel({
   request?: WorkspacePanelRequest | null;
 }) {
   const [activeRoot, setActiveRoot] = useState(roots[0] ?? '');
-  const requestedArtifact =
+  const requestedSource =
     request?.tab === 'files' && 'sourceRef' in request ? request.sourceRef : undefined;
-  const [dismissedArtifactId, setDismissedArtifactId] = useState<string>();
-
-  useEffect(() => {
-    setDismissedArtifactId(undefined);
-  }, [request?.id]);
+  const [dismissedRequestId, setDismissedRequestId] = useState<number>();
 
   useEffect(() => {
     if (request?.tab === 'files' && 'root' in request && roots.includes(request.root))
@@ -374,14 +436,11 @@ function FileManagerPanel({
     }
   }, [activeRoot, roots]);
 
-  const previewArtifact =
-    requestedArtifact?.sourceId === dismissedArtifactId ? undefined : requestedArtifact;
-
-  if (previewArtifact) {
+  if (requestedSource && request && request.id !== dismissedRequestId) {
     return (
-      <ArtifactFilePreview
-        sourceRef={previewArtifact}
-        onBack={() => setDismissedArtifactId(previewArtifact.sourceId)}
+      <SourceFilePreview
+        sourceRef={requestedSource}
+        onBack={() => setDismissedRequestId(request.id)}
       />
     );
   }
@@ -426,13 +485,13 @@ function FileManagerPanel({
   );
 }
 
-function formatArtifactSize(size: number): string {
+function formatSourceSize(size: number): string {
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
   return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function ArtifactFilePreview({
+function SourceFilePreview({
   sourceRef,
   onBack,
 }: {
@@ -481,7 +540,7 @@ function ArtifactFilePreview({
           <FileTextIcon aria-hidden size={17} />
           <strong title={sourceRef.name}>{sourceRef.name}</strong>
           <span>
-            {sourceRef.mimeType} · {formatArtifactSize(sourceRef.size)}
+            {sourceRef.mimeType} · {formatSourceSize(sourceRef.size)}
           </span>
         </div>
         <Button
@@ -522,8 +581,11 @@ interface IProps {
   roots: string[];
   tabs: IWorkspacePanelTab[];
   onActiveTabChange: (tab: EWorkspacePanelTab) => void;
-  onCloseTab: (tab: IWorkspacePanelTab['id']) => void;
   onOpenTab: (tab: IWorkspacePanelTab['id']) => void;
+  selectedReplyId?: string;
+  projectId?: string;
+  onRetry?: (userMessageId: string, modelId?: string) => Promise<void>;
+  onDownloadLog?: () => void;
   toolbarActions?: ReactNode;
 }
 
@@ -534,61 +596,76 @@ export function ChatWorkspacePanel({
   roots,
   tabs,
   onActiveTabChange,
-  onCloseTab,
   onOpenTab,
+  selectedReplyId,
+  projectId,
+  onRetry,
+  onDownloadLog,
   toolbarActions,
 }: IProps) {
-  const latestReply = messages
-    .slice()
-    .reverse()
-    .find((item) => item.role === 'assistant');
+  const turn = selectWorkspaceTurn(messages, selectedReplyId);
+  const task = useToolTaskStore((state) => {
+    if (!turn.reply?.generatedView) return undefined;
+    const id = turn.reply.id;
+    const prefix = turn.reply.generatedView.kind === 'openui'
+      ? `chat:${id}:`
+      : `page:${projectId || 'uncategorized'}:chat:${id}:`;
+    return Object.entries(state.tasks).reverse().find(([key]) => key.startsWith(prefix))?.[1];
+  });
+  const activityTurn = task && turn.reply
+    ? {
+        ...turn,
+        reply: {
+          ...turn.reply,
+          isLoading: turn.reply.isLoading || task.projection.status === 'running',
+          runtimeEvents: [...(turn.reply.runtimeEvents ?? []), ...task.projection.events],
+        },
+      }
+    : turn;
+  const visited = (tab: IWorkspacePanelTab['id']) => tabs.some((item) => item.id === tab);
+  const open = (tab: EWorkspacePanelTab) =>
+    tab === 'overview' ? onActiveTabChange(tab) : onOpenTab(tab);
   const reviewRunId =
     request?.tab === 'review' && messages.some((reply) => reply.runId === request.runId)
       ? request.runId
-      : latestReply?.runId;
+      : turn.reply?.runId;
   const busy = messages.some((item) => item.isLoading);
   return (
     <div className={styles['workspace-panel']}>
       <div className={styles['workspace-tabs']}>
-        <div className={styles['workspace-tab-list']}>
-          {tabs.map((tab) => {
-            const Icon = iconForTab(tab.id);
-            return (
+        <nav className={styles['workspace-tab-list']} aria-label='对话工作台'>
+          {PANEL_ITEMS.filter((item) => item.id !== 'bid-review' || visited('bid-review')).map(
+            ({ id, label, icon: Icon }) => (
               <button
-                className={`${styles['workspace-tab']} ${activeTab === tab.id ? styles['workspace-tab--active'] : ''}`}
-                key={tab.id}
-                onClick={() => onActiveTabChange(tab.id)}
+                className={`${styles['workspace-tab']} ${activeTab === id ? styles['workspace-tab--active'] : ''}`}
+                key={id}
+                aria-current={activeTab === id ? 'page' : undefined}
+                onClick={() => open(id)}
                 type='button'>
                 <Icon aria-hidden size={14} />
-                <span>{tab.label}</span>
-                <XIcon
-                  aria-label={`关闭${tab.label}`}
-                  role='button'
-                  size={13}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onCloseTab(tab.id);
-                  }}
-                />
+                <span>{label}</span>
               </button>
-            );
-          })}
-          <button
-            className={`${styles['workspace-tab']} ${styles['workspace-tab-new']} ${activeTab === 'new' ? styles['workspace-tab--active'] : ''}`}
-            onClick={() => onActiveTabChange('new')}
-            type='button'>
-            <PlusIcon aria-hidden size={14} />
-            <span>新建</span>
-          </button>
-        </div>
+            ),
+          )}
+        </nav>
         {toolbarActions ? (
           <div className={styles['workspace-tab-actions']}>{toolbarActions}</div>
         ) : null}
       </div>
 
       <div className={styles['workspace-panel-content']}>
-        {activeTab === 'new' ? <NewPanel onOpen={onOpenTab} /> : null}
-        {tabs.some((tab) => tab.id === 'review') ? (
+        {activeTab === 'overview' && (
+          <TurnOverview
+            key={turn.user?.id}
+            {...activityTurn}
+            roots={roots}
+            onRetry={onRetry}
+            onOpen={open}
+            onDownloadLog={onDownloadLog}
+            viewTaskError={task?.error && workspaceFailureReason(task.projection.events, task.error)}
+          />
+        )}
+        {visited('review') ? (
           <div className={styles['panel-pane']} hidden={activeTab !== 'review'}>
             <ReviewPanel
               runId={reviewRunId}
@@ -597,16 +674,33 @@ export function ChatWorkspacePanel({
             />
           </div>
         ) : null}
-        {tabs.some((tab) => tab.id === 'browser') ? (
+        {visited('browser') ? (
           <div className={styles['panel-pane']} hidden={activeTab !== 'browser'}>
             <BrowserPanel request={request} />
           </div>
         ) : null}
-        {tabs.some((tab) => tab.id === 'files') ? (
+        {visited('files') ? (
           <div className={styles['panel-pane']} hidden={activeTab !== 'files'}>
             <FileManagerPanel roots={roots} request={request} />
           </div>
         ) : null}
+        {visited('skills') && (
+          <div className={styles['panel-pane']} hidden={activeTab !== 'skills'}>
+            <TurnSkills {...activityTurn} roots={roots} />
+          </div>
+        )}
+        {visited('tools') && (
+          <div className={styles['panel-pane']} hidden={activeTab !== 'tools'}>
+            <TurnTools {...activityTurn} onBidReview={() => onOpenTab('bid-review')} />
+          </div>
+        )}
+        {visited('bid-review') && (
+          <div className={styles['panel-pane']} hidden={activeTab !== 'bid-review'}>
+            <Suspense fallback={<p role='status'>正在载入标书审查…</p>}>
+              <CustomToolPagePreview toolId='workspace:bid-review' title='标书审查' {...bidReviewPage} />
+            </Suspense>
+          </div>
+        )}
       </div>
     </div>
   );

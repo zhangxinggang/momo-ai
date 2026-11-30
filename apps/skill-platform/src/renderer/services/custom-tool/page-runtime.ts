@@ -2,6 +2,7 @@ import {
   parseToolResult,
   reportSchema,
   toolResultSourceId,
+  verifyChecklistCoverage,
   type ToolPageAction,
 } from '@/shared/tool-page';
 import { emptyProjection } from '@momo/aichat';
@@ -44,15 +45,19 @@ export async function runPageTask(input: {
   const controller = new AbortController();
   running.set(input.key, controller);
   const store = useToolTaskStore.getState();
-  const previous = store.tasks[input.key];
-  const initial = { ...newToolTask(), projectId: input.projectId, projection: emptyProjection() };
+  const initial = {
+    ...newToolTask(),
+    projectId: input.projectId,
+    projection: emptyProjection(),
+    actionTitle: input.action.title,
+  };
   store.setTask(input.key, initial);
   try {
     const uploads = files.length ? await uploadHarnessAttachments(files) : [];
     controller.signal.throwIfAborted();
     const sources = files.length
       ? uploads.flatMap((file) => (file.sourceRef ? [file.sourceRef] : []))
-      : previous?.sources || [];
+      : [];
     if (files.length && sources.length !== files.length) throw new Error('文件上传不完整，请重试');
     const snapshot = { ...initial, sources };
     store.setTask(input.key, snapshot);
@@ -63,6 +68,7 @@ export async function runPageTask(input: {
       sources,
       instruction: input.action.instruction,
       skill: input.action.skill,
+      modelAction: true,
       submission: { message: input.action.title, formState: input.fields || {} },
       resultAction: input.action,
       signal: controller.signal,
@@ -88,12 +94,19 @@ export async function runPageTask(input: {
     if (input.action.result === 'report') {
       const refs = taskSources({ ...snapshot, projection });
       const report = reportSchema.parse(result);
+      verifyChecklistCoverage(report, input.action, input.fields || {});
       for (const section of report.sections)
         for (const group of section.groups)
           for (const block of group.blocks) {
             if (block.type === 'file' && !refs.some((ref) => ref.sourceId === block.sourceId))
               throw new Error('报告引用的文件尚未生成，请重试');
           }
+      store.addReport(input.key, {
+        id: snapshot.sessionId,
+        createdAt: Date.now(),
+        report,
+        sources: refs,
+      });
     }
     store.setTask(input.key, { ...snapshot, projection, result });
     return result;

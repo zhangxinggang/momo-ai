@@ -13,6 +13,9 @@ flowchart LR
   Build --> UserZip
   SourceCatalog --> Startup[启动时补装 autoInstall 项]
   Startup --> Preview
+  SourceCatalog -->|默认包来源| MySkills[我的 Skills / 系统]
+  Preview -->|可安装包| MySkills
+  Database -->|default 来源和已安装记录| MySkills
   UserZip --> Preview["Main 默认技能预览 / 导入"]
   Preview --> UserUI[用户选择导入]
   UserUI --> Preview
@@ -69,3 +72,5 @@ flowchart LR
 `@momo/aichat` 通过宿主注入的引用规则与附件默认任务生成实际请求，发送给模型的业务指令由宿主提供。工作流提供文件正文与来源标签，统一模板负责说明参考方式。
 
 `default/skills/catalog.json` 统一声明技能源目录及自动安装标记。构建脚本按目录生成 ZIP；Main 启动仅补装缺失的 autoInstall 技能，保留用户已有同名版本。新增默认技能只修改清单与资源，不在运行时增加业务名称分支。默认提供 interactive-tool-builder、rea-page-rebuild 与 tender-document-parser，均经现有技能仓库和命令目录使用。
+
+技能与命令选择器按根目录展示 Tab。项目资源 ID 纳入根路径，使不同项目的同名相对路径能独立选中；历史调用的旧 ID 在同一 revision 唯一匹配时可继续展开。

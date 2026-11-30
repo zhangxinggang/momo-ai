@@ -9,7 +9,9 @@ description: 使用 morluto/rea 采集用户指定网站的 DOM、可访问性�
 
 ## 采集证据
 
-在本会话临时目录执行，脚本使用真实技能资源绝对路径：
+桌面宿主提供 browser_capture 时先调用它。它通过真实 REA 读取用户已打开的页面，返回当前会话下的 page-summary.json、page.json 与 screenshot.png。以这一批证据继续生成工具，用户切换标签页也不可改选其他页面。
+
+独立使用本技能时，在本会话临时目录执行，脚本使用真实技能资源绝对路径：
 
 ```text
 node <技能目录>/scripts/capture.mjs --url https://example.com/page --out rea-evidence

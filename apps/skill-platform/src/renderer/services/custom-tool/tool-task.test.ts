@@ -10,6 +10,7 @@ vi.mock('@momo/aichat', async () => ({
 }));
 vi.mock('@renderer/services/agent-runtime/client', () => ({
   harnessPort: {},
+  syncHarnessModelSettings: vi.fn(),
   resourceContext: (id: string) => ({
     projectId: id,
     folderPaths: ['D:/project'],
@@ -238,4 +239,32 @@ it('validates explicit HTML definitions without accepting an unrelated narrative
   await expect(
     executeToolTask({ ...input(), purpose: 'definition', definitionKind: 'html' }),
   ).rejects.toThrow('未返回可展示');
+});
+
+it('dispatches confirmed text fields to the shared model capability and returns the actual result', async () => {
+  const generateModel = vi.fn().mockResolvedValue({ content: '{"answer":47}' });
+  vi.stubGlobal('window', { api: { agentRuntime: { generateModel, cancelModel: vi.fn() } } });
+  try {
+    const result = await executeToolTask({
+      modelAction: true,
+      sessionId: 'template-test',
+      modelId: 'selected',
+      submission: { message: '确认', formState: { number: 47 } },
+      instruction: '读取数字',
+      resultAction: {
+        capability: 'model.generate',
+        title: '确认',
+        instruction: '读取数字',
+        result: 'json',
+      },
+      signal: new AbortController().signal,
+      onUpdate: vi.fn(),
+    });
+    expect(JSON.parse(generateModel.mock.calls[0][0].input).formState).toEqual({ number: 47 });
+    expect(generateModel.mock.calls[0][0].modelId).toBe('selected');
+    expect(result.content).toBe('{"answer":47}');
+    expect(mocks.execute).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

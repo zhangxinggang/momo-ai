@@ -1,5 +1,8 @@
 .page {
   box-sizing: border-box;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
   height: 100%;
   min-height: 480px;
   overflow: auto;
@@ -22,11 +25,42 @@
 .frame[hidden] {
   display: none;
 }
+.pageNavigation {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+.history {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 9px;
+  border: 1px solid #dbe4f2;
+  border-radius: 10px;
+  background: white;
+}
+.history > button { justify-content: space-between; text-align: left; }
+.history time { flex: none; color: #4e617a; font-size: 12px; }
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.reportTitle,
+.progressHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
+  align-items: flex-start;
+}
+.reportTitle h1 {
+  flex: 1 1 190px;
+}
+.progressHeader h2 {
+  color: #172a44;
+  margin: 0 0 8px;
 }
 .primary,
 .secondary {
@@ -41,9 +75,9 @@
   border: 1px solid #dce4ee;
 }
 .primary {
-  background: #245bcc;
+  background: #365ab3;
   color: white;
-  border-color: #245bcc;
+  border-color: #365ab3;
 }
 .secondary {
   background: white;
@@ -191,18 +225,11 @@
 }
 .progress {
   max-width: 720px;
-  margin: 40px auto;
+  margin: 16px auto;
   background: white;
   border: 1px solid #dfe6ef;
   border-radius: 14px;
-  padding: 40px;
-}
-.progress h2 {
-  font-size: 24px;
-  margin: 12px 0;
-}
-.progress p {
-  color: #64748b;
+  padding: 24px;
 }
 .progress ul {
   padding: 18px 24px;
@@ -215,15 +242,25 @@
   align-items: center;
   gap: 10px;
   color: #245bcc;
-  padding: 12px 0 24px;
+  padding: 0;
 }
 .error {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: 8px 12px;
   border: 1px solid #e7bbbb;
   background: #fff5f5;
   color: #a03f3f;
   padding: 12px 16px;
   margin-bottom: 16px;
   border-radius: 8px;
+}
+.error p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .spinner {
   animation: spin 1.5s linear infinite;

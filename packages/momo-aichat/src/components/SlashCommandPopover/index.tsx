@@ -10,6 +10,9 @@ import {
 import styles from './index.module.less';
 
 export interface IProps {
+  roots?: Array<{ key: string; label: string }>;
+  activeRoot?: string;
+  selectRoot?: (key: string) => void;
   open: boolean;
   items: ISlashCommandItem[];
   selectedIndex: number;
@@ -92,7 +95,7 @@ export function SlashCommandPopover(props: IProps) {
               {item.kind === 'skill' ? '✦' : '›_'}
             </span>
             <span className={styles['slash-popover-item-command']}>{item.label}</span>
-            {item.label !== item.command ? (
+            {item.label !== item.command && !(item.kind === 'skill' && item.scope === 'project') ? (
               <span className={styles['slash-popover-item-slash']}>{item.command}</span>
             ) : null}
             <span className={styles['slash-popover-item-group']}>
@@ -125,6 +128,21 @@ export function SlashCommandPopover(props: IProps) {
           {warning || (loading ? '正在读取可用资源' : `${items.length} 项`)}
         </span>
       </div>
+      {props.roots?.length ? (
+        <div role='tablist' aria-label='资源根目录' className={styles.roots}>
+          {props.roots.map((root) => (
+            <button
+              key={root.key}
+              type='button'
+              role='tab'
+              aria-selected={props.activeRoot === root.key}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => props.selectRoot?.(root.key)}>
+              {root.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {onQueryChange ? (
         <div className={styles['slash-popover-search']}>
           <Search size={14} aria-hidden />
@@ -169,7 +187,7 @@ export function SlashCommandPopover(props: IProps) {
             {query ? '没有找到匹配的技能或命令' : '暂无可用技能或命令'}
           </div>
         ) : (
-          renderNodes(tree)
+          renderNodes(props.roots && tree[0] && tree[0].type !== 'item' ? tree[0].children : tree)
         )}
       </div>
     </div>

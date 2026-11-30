@@ -1,6 +1,6 @@
 import { Button, Form, Input, Modal, Select, Space, Switch, Table, Tag } from 'antd';
 import { PlusIcon, RefreshCwIcon, TrashIcon } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   EMcpConnectionStatus,
@@ -102,7 +102,7 @@ function statusLabel(status: EMcpConnectionStatus): string {
   }
 }
 
-export function McpSettingsPanel() {
+export function McpSettingsPanel({ initialServer }: { initialServer?: string } = {}) {
   const { showToast } = useToast();
   const [servers, setServers] = useState<IMcpServerRuntimeStatus[]>([]);
   const [jsonText, setJsonText] = useState('{\n  "mcpServers": {}\n}\n');
@@ -110,6 +110,7 @@ export function McpSettingsPanel() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingName, setEditingName] = useState<string | null>(null);
   const [form] = Form.useForm<IServerFormValues>();
+  const openedInitial = useRef(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -157,7 +158,7 @@ export function McpSettingsPanel() {
     setEditorOpen(true);
   };
 
-  const openEdit = (row: IMcpServerRuntimeStatus) => {
+  const openEdit = useCallback((row: IMcpServerRuntimeStatus) => {
     setEditingName(row.name);
     form.setFieldsValue({
       name: row.name,
@@ -171,7 +172,16 @@ export function McpSettingsPanel() {
       disabled: Boolean(row.entry.disabled),
     });
     setEditorOpen(true);
-  };
+  }, [form]);
+
+  useEffect(() => {
+    if (openedInitial.current || !initialServer) return;
+    const match = servers.find((server) => server.name === initialServer);
+    if (match) {
+      openedInitial.current = true;
+      openEdit(match);
+    }
+  }, [initialServer, openEdit, servers]);
 
   const handleSubmitServer = async () => {
     try {

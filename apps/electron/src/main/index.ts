@@ -10,6 +10,7 @@ import { winEvent } from './events/win';
 import { registerIpcHandlers } from './ipc';
 import startServer from './server';
 import { buildMenu } from './system/menu';
+import { attachWindowAppearance } from './window-appearance';
 
 const appConf = getAppConfig();
 const { openDevTools, browserWindow } = appConf;
@@ -23,21 +24,29 @@ interface ICreateShellWindowOptions {
 configureAppUserDataPath();
 
 async function createWindow({ config = {} }: ICreateShellWindowOptions): Promise<BrowserWindow> {
-  const getWebPreferences = () => {
-    const fromConfig = config.webPreferences ?? {};
-    return {
+  const options: BrowserWindowConstructorOptions = {
+    ...DEFAULT_WINDOW_ATTR,
+    title: appConf.appName ?? DEFAULT_WINDOW_ATTR.title,
+    ...config,
+    ...appBrowserWindowOptions,
+    webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
       sandbox: false,
       webSecurity: false,
-      ...fromConfig,
-    };
+      ...config.webPreferences,
+      ...appBrowserWindowOptions.webPreferences,
+    },
   };
-  const win = new BrowserWindow({
-    ...DEFAULT_WINDOW_ATTR,
-    webPreferences: getWebPreferences(),
-    ...config,
-    ...appBrowserWindowOptions,
-  });
+  if (options.transparent && !(appBrowserWindowOptions.backgroundColor ?? config.backgroundColor)) {
+    delete options.backgroundColor;
+  }
+  const win = new BrowserWindow(options);
+  // Windows clears the native maximize button when constructing a transparent window.
+  const canMaximize = options.maximizable ?? options.resizable ?? true;
+  if (process.platform === 'win32' && options.transparent && canMaximize) {
+    win.setMaximizable(true);
+  }
+  attachWindowAppearance(win, options);
   setMainWindow(win);
   winEvent({ win });
   await loadWindowContent(win);

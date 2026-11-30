@@ -105,4 +105,14 @@ describe('chat view generation', () => {
       }),
     ]);
   });
+
+  it('returns the built-in bid review tool even when no generation model is configured', async () => {
+    const result = await createChatViewGenerator([])(
+      { ...input(), instruction: '请复刻右侧标书审查功能' },
+      vi.fn(),
+    );
+    expect(result).toMatchObject({ kind: 'html', status: 'complete' });
+    expect(result.content).toContain('提取审查项');
+    expect(chatCompletion).not.toHaveBeenCalled();
+  });
 });

@@ -5,7 +5,7 @@ import type {
   ISlashCommandsConfig,
   ISlashInvocation,
 } from '../types/slash-command';
-import { buildSlashCommandTree } from '../utils/slash-command-tree';
+import { buildSlashCommandTree, slashRootKey } from '../utils/slash-command-tree';
 import { buildSlashInvocationToken } from '../utils/slash-token';
 
 export interface ISlashTriggerMatch {
@@ -80,7 +80,11 @@ export function useSlashCommandTrigger(options: IUseSlashCommandTriggerOptions) 
     workspaceEnabled,
   } = options;
 
-  const [items, setItems] = useState<ISlashCommandItem[]>([]);
+  const [resources, setItems] = useState<ISlashCommandItem[]>([]);
+  const [root, setRoot] = useState('');
+  const [roots, setRoots] = useState<Array<{ key: string; label: string }>>([]);
+  const activeRoot = roots.find((node) => node.key === root)?.key ?? roots[0]?.key;
+
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [warning, setWarning] = useState<string>();
   const [loading, setLoading] = useState(false);
@@ -97,6 +101,10 @@ export function useSlashCommandTrigger(options: IUseSlashCommandTriggerOptions) 
   const visible = Boolean(match && matchKey !== dismissedKey);
   const query = search?.key === matchKey ? search.query : match?.query || '';
 
+  const items = useMemo(
+    () => resources.filter((item) => slashRootKey(item) === activeRoot),
+    [resources, activeRoot],
+  );
   // 选中资源后 match 会消失。此时必须释放上一次的关闭键，否则删除标签后
   // 再次在同一位置输入 “/” 会被误判为仍处于已关闭状态。
   useEffect(() => {
@@ -112,6 +120,8 @@ export function useSlashCommandTrigger(options: IUseSlashCommandTriggerOptions) 
       setWarning(undefined);
       setLoading(false);
       setSearch(undefined);
+      setRoots([]);
+      setRoot('');
       return;
     }
 
@@ -126,7 +136,19 @@ export function useSlashCommandTrigger(options: IUseSlashCommandTriggerOptions) 
           if (requestId !== requestIdRef.current) {
             return;
           }
-          setItems(buildSlashCommandTree(result.items).items);
+          const ordered = buildSlashCommandTree(result.items);
+          const groups = ordered.tree.flatMap((node) =>
+            node.type === 'item' ? [] : [{ key: node.key, label: node.label }],
+          );
+          setRoots((previous) =>
+            query.trim()
+              ? [
+                  ...previous,
+                  ...groups.filter((node) => !previous.some((old) => old.key === node.key)),
+                ]
+              : groups,
+          );
+          setItems(ordered.items);
           setWarning(result.warning);
           setSelectedIndex(0);
         })
@@ -211,8 +233,17 @@ export function useSlashCommandTrigger(options: IUseSlashCommandTriggerOptions) 
     // 保持空结果面板可见，明确告诉用户“没有匹配项”，避免看起来像触发失效。
     open: visible,
     items,
+    roots,
+    activeRoot,
+    selectRoot: (key: string) => {
+      setRoot(key);
+      setSelectedIndex(0);
+    },
     query,
-    setQuery: (next: string) => setSearch({ key: matchKey, query: next }),
+    setQuery: (next: string) => {
+      setSelectedIndex(0);
+      setSearch({ key: matchKey, query: next });
+    },
     selectedIndex,
     setSelectedIndex,
     warning,

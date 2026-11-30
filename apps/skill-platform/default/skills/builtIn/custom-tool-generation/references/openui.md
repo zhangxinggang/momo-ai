@@ -14,6 +14,8 @@ Stack 的完整参数顺序是 children、direction、gap、align、justify、wr
 
 每个用户可能配置数据的组件都必须先赋给语义清晰且稳定的变量，再由父组件引用；不要把关键组件全部内联。
 
+Form(name, buttons, fields) 的第二项必须是 Buttons 组件。交互表单可写成 `Form("review", Buttons([submit]), [field])`，并完整声明 `submit = Button("提交审阅")` 与 `field`。表单没有提交操作时用 `Buttons([])`，不要传 null、裸按钮数组或未声明的按钮组引用。
+
 输出结束前逐项核对所有变量引用：每一个被 root、数组或父组件引用的变量都必须在同一份 OpenUI 中完整声明，禁止遗留 aiFooter、mainChart、panel1 等占位引用。
 
 有用户提供的数据或附件时使用这些材料，不补造事实；仅在用户需要示例界面且未提供数据时使用明确标注的静态示例数据。

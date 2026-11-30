@@ -47,7 +47,7 @@ function compileExampleFiles() {
   const tsFiles = collectTsFiles(EXAMPLE_SRC);
   for (const filePath of tsFiles) {
     const relativePath = path.relative(EXAMPLE_SRC, filePath);
-    const outFile = path.join(EXAMPLE_DIST, relativePath.replace(/\.ts$/, '.js'));
+    const outFile = path.join(EXAMPLE_DIST, relativePath.replace(/\.ts$/, '.cjs'));
     ensureDirSync(path.dirname(outFile));
 
     const source = rewriteExampleImports(fs.readFileSync(filePath, 'utf8'));

@@ -44,6 +44,7 @@ const mainEntries = {
   // that merely exports `init` for consumers of this package.
   'main/production': resolve(__dirname, 'src/main/production.ts'),
   'preload/index': resolve(__dirname, 'src/preload/index.ts'),
+  'preload/title-bar': resolve(__dirname, 'src/preload/title-bar.ts'),
 };
 
 export default defineConfig({

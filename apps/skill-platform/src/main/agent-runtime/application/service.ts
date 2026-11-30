@@ -19,6 +19,7 @@ import {
   prepareAgentAppSubmit,
   resolveAgentAppContext,
 } from '../../services/agent-app';
+import { chatCompletion } from '../../services/ai/client';
 import type { CustomToolWorkspaceService } from '../../services/custom-tool/workspace';
 import { knowledgeWorkerClient } from '../../services/knowledge-v2/worker-client';
 import { getMcpHub } from '../../services/mcp/hub';
@@ -339,20 +340,41 @@ export class ChatApplicationService {
         }),
     };
   }
+  generateWithModel(modelId: string, instruction: string, input: string, signal: AbortSignal) {
+    if (
+      typeof instruction !== 'string' ||
+      !instruction.trim() ||
+      instruction.length > 100000 ||
+      typeof input !== 'string' ||
+      !input.trim() ||
+      input.length > 100000
+    )
+      throw new Error('模型任务输入为空或过长');
+    const model = this.settings().find((item: any) => item.id === modelId && item.type === 'chat');
+    if (!model) throw new Error('对话模型不可用');
+    return chatCompletion(
+      model,
+      [
+        { role: 'system', content: instruction },
+        { role: 'user', content: input },
+      ],
+      { signal },
+    );
+  }
   private settings() {
     const rows = this.store.db
       .prepare("SELECT value FROM settings WHERE key='aiModels'")
       .get() as any;
     return rows ? JSON.parse(rows.value) : [];
   }
-  async start(input: RuntimeTurnInput) {
+  async start(input: RuntimeTurnInput, browser?: HostTool) {
     validateTurn(input);
     const pending = this.pendingStarts.get(input.sessionId);
     if (pending) {
       if (pending.key === input.idempotencyKey) return pending.promise;
       if (!this.cancelled.has(pending.key)) throw new Error('当前会话正在启动，请稍候');
       await pending.promise.catch(() => {});
-      return this.start(input);
+      return this.start(input, browser);
     }
     const stopping = [...this.active.entries()].find(
       ([, run]) => run.input.sessionId === input.sessionId && run.controller.signal.aborted,
@@ -361,7 +383,7 @@ export class ChatApplicationService {
       await this.cancel(stopping[0]);
     }
     this.starting.add(input.sessionId);
-    const promise = this.startPrepared(input);
+    const promise = this.startPrepared(input, browser);
     this.pendingStarts.set(input.sessionId, { key: input.idempotencyKey, promise });
     try {
       return await promise;
@@ -439,7 +461,7 @@ export class ChatApplicationService {
           );
       }
   }
-  private async startPrepared(input: RuntimeTurnInput) {
+  private async startPrepared(input: RuntimeTurnInput, browser?: HostTool) {
     validateTurn(input);
     const previous = this.store.byKey(input.idempotencyKey);
     if (previous) {
@@ -623,6 +645,7 @@ export class ChatApplicationService {
     const executionCwd = getSkillSessionWorkspaceDir(input.sessionId);
     await fs.mkdir(executionCwd, { recursive: true });
     const tools = await this.hostTools(input, runId, notes, loaded);
+    if (browser) tools.push(browser);
     // Keep file tools available when the first attachment arrives in a pending question.
     tools.push(
       ...uploadedFileTools(uploadedFiles, async (args, context) => {
@@ -681,12 +704,20 @@ export class ChatApplicationService {
     this.active.set(runId, active);
     broker.register(runId, tools);
     this.emit(runId, 'runtime.event', { kind: 'session.workspace', directory: executionCwd });
+    for (const resource of prepared.invocations ?? []) {
+      const { token: _token, ...reference } = resource;
+      this.emit(runId, 'runtime.event', { kind: 'resource.used', resource: reference });
+    }
     let evidence = { context: '', citations: [] as any[] };
     try {
       if (input.kbEnabled && !input.command)
         evidence = await this.retrieve(input, input.rawIntent, runId);
       const instructions = [
         input.systemPrompt,
+        '复杂、多步骤任务请用 tasks_update 维护用户右侧待办列表。开工时列出计划，实际开始或完成步骤时更新；简单问答可以直接回答。',
+        browser
+          ? '已绑定用户右侧浏览器的页面。先调用 browser_capture，读取返回目录的摘要、截图及必要脚本证据。此工具替代技能中启动独立浏览器的采集步骤。采集失败时提示在右侧完成登录或重选页面；后续处理继续使用同一批证据。'
+          : '',
         `本会话临时输出目录（也是代码执行当前目录）：${executionCwd}。AI 对话生成的 analysis.json、脚本、中间数据、界面源码、文档和最终产物全部写入此目录，使用相对路径即可；不要在工作区或技能目录新建 work/outputs 目录。技能脚本与参考文件从原技能绝对路径读取。只有用户明确要求修改现有项目文件时，才使用绝对路径写入已注册工作区。技能内容中的输出路径示例必须改写到本临时目录。`,
         input.folderPaths.length ? `已注册项目目录：${JSON.stringify(input.folderPaths)}` : '',
         ...rules.map((rule) => rule?.systemPrompt),
@@ -837,7 +868,44 @@ export class ChatApplicationService {
       required,
       additionalProperties: false,
     });
+    add(
+      'tasks.update',
+      '记录本轮复杂任务的完整待办清单。首次列出可核验的步骤，执行有进展时更新状态。只有实际完成的步骤才能标记 completed。',
+      object({
+        tasks: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 20,
+          items: object({
+            id: { type: 'string', minLength: 1, maxLength: 80 },
+            title: { type: 'string', minLength: 1, maxLength: 160 },
+            status: { type: 'string', enum: ['pending', 'running', 'completed'] },
+          }, ['id', 'title', 'status']),
+        },
+      }, ['tasks']),
+      async (args) => {
+        const tasks = args.tasks.map(({ id, title, status }) => ({ id, title, status }));
+        if (new Set(tasks.map((item) => item.id)).size !== tasks.length)
+          throw new Error('待办标识不能重复');
+        this.emit(runId, 'runtime.event', { kind: 'tasks.updated', tasks });
+        return { count: tasks.length };
+      },
+    );
     const str = { type: 'string', minLength: 1, maxLength: 8000 };
+    add(
+      'model.generate',
+      '使用当前对话模型独立处理一项明确的文本任务。传入业务指令及用户输入，返回生成的文本；子调用没有工具。',
+      object(
+        {
+          instruction: { type: 'string', minLength: 1, maxLength: 40000 },
+          input: { type: 'string', minLength: 1, maxLength: 100000 },
+        },
+        ['instruction', 'input'],
+      ),
+      (args, context) =>
+        this.generateWithModel(input.modelProfileId, args.instruction, args.input, context.signal),
+      ['network'],
+    );
     const workspacePath = async (value: string) => {
       const outputDir = getSkillSessionWorkspaceDir(input.sessionId);
       const relative = path.isAbsolute(value) ? path.relative(outputDir, value) : value;
@@ -1095,6 +1163,8 @@ export class ChatApplicationService {
           invocations: [{ ...item, token }],
         });
         if (result.action === 'deny') throw new Error(result.reason);
+        const { rootPath: _root, directoryPath: _directory, entryFile: _entry, ...reference } = item;
+        this.emit(runId, 'runtime.event', { kind: 'resource.used', resource: reference });
         return {
           resourceId: item.resourceId,
           revision: item.resourceRevision,
@@ -1146,6 +1216,7 @@ export class ChatApplicationService {
       projectId,
       entries,
       builtins: [
+        'model.generate',
         'attachments.list',
         'attachments.readFile',
         'execution.run',

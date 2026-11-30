@@ -43,6 +43,8 @@ export type { ILocalPathConfig } from './types/local-path';
 export type { IChatSourceInput, IChatSourceRef, IResolvedChatSource } from './types/source';
 
 export { buildChatStorageKeys, createMemoryChatStorage } from './storage/chat-storage';
+export { downloadChatSessionExport } from './utils/chat-session-export';
+export { getToolActivities, toolLabel } from './utils/run-tools';
 export type {
   IChatAdvancedSettingsSnapshot,
   IChatStorageAdapter,

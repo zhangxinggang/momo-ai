@@ -1,17 +1,35 @@
-import { emptyProjection } from '@momo/aichat';
+import type { ToolReport } from '@/shared/tool-page';
+import { emptyProjection, type IChatSourceRef } from '@momo/aichat';
 import type { IToolTaskSnapshot } from '@renderer/services/custom-tool/tool-task';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+export interface ToolReportHistoryEntry {
+  id: string;
+  createdAt: number;
+  report: ToolReport;
+  sources: IChatSourceRef[];
+}
+
 interface IState {
   tasks: Record<string, IToolTaskSnapshot>;
+  reportHistory: Record<string, ToolReportHistoryEntry[]>;
   setTask: (key: string, snapshot: IToolTaskSnapshot) => void;
+  addReport: (key: string, entry: ToolReportHistoryEntry) => void;
 }
 export const useToolTaskStore = create<IState>()(
   persist(
     (set) => ({
       tasks: {},
+      reportHistory: {},
       setTask: (key, snapshot) => set((state) => ({ tasks: { ...state.tasks, [key]: snapshot } })),
+      addReport: (key, entry) =>
+        set((state) => ({
+          reportHistory: {
+            ...state.reportHistory,
+            [key]: [entry, ...(state.reportHistory[key] ?? []).filter((item) => item.id !== entry.id)].slice(0, 5),
+          },
+        })),
     }),
     {
       name: 'custom-tool-tasks',
@@ -34,6 +52,7 @@ export const useToolTaskStore = create<IState>()(
       })),
       // Native events are durable in agent_runs; cache the displayed result, never file bytes.
       partialize: (state) => ({
+        reportHistory: state.reportHistory,
         tasks: Object.fromEntries(
           Object.entries(state.tasks).map(([key, task]) => [
             key,

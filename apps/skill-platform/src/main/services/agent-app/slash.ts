@@ -13,6 +13,7 @@ const MAX_DEPTH = 4;
 const MAX_RESOURCE_BYTES = 512 * 1024;
 
 interface IAgentAppSlashResource extends DAgentAppSlashItem {
+  legacyResourceId: string;
   sourcePath: string;
 }
 
@@ -161,10 +162,15 @@ function buildResource(input: {
   const command = '/' + segments.join(':');
   const sourceKey = path.relative(input.rootPath, input.sourcePath).replace(/\\/g, '/');
   return {
-    resourceId: hash([input.profile.platformId, input.scope, input.kind, sourceKey].join(':')),
+    resourceId: hash(
+      [input.profile.platformId, input.scope, input.kind, input.rootPath, sourceKey].join(':'),
+    ),
+    legacyResourceId: hash(
+      [input.profile.platformId, input.scope, input.kind, sourceKey].join(':'),
+    ),
     resourceRevision: hash(input.content),
     command,
-    label: command,
+    label: input.kind === 'skill' && input.scope === 'project' ? command.slice(1) : command,
     description: input.description?.slice(0, 240),
     tags: parseFrontmatterTags(input.content),
     kind: input.kind,
@@ -172,6 +178,7 @@ function buildResource(input: {
     hasArgs: true,
     agentAppId: input.profile.platformId,
     agentAppName: getPlatformById(input.profile.platformId)?.name,
+    rootPath: input.rootPath,
     directoryPath: path
       .relative(input.rootPath, path.dirname(input.sourcePath))
       .split(/[\\/]+/)
@@ -300,11 +307,10 @@ export async function listAgentAppSlashCommands(
   const result: IAgentAppSlashResource[] = [];
   const seen = new Set<string>();
   for (const item of [...projectSkills, ...globalSkills, ...projectCommands, ...globalCommands]) {
-    const key = item.kind + ':' + item.command.toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      result.push(item);
-    }
+    const key = item.sourcePath;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(item);
   }
 
   const normalizedQuery = (query || '').trim().toLowerCase();
@@ -349,12 +355,18 @@ export async function expandAgentAppSlashContent(
 
   const resources = await listAgentAppSlashCommands(profile, folderPaths);
   const command = match ? '/' + match[1].toLowerCase() : '';
-  const resource = invocation?.resourceId
-    ? resources.find(
+  const matches = invocation?.resourceId
+    ? resources.filter(
         (item) =>
-          item.resourceId === invocation.resourceId &&
+          (item.resourceId === invocation.resourceId ||
+            item.legacyResourceId === invocation.resourceId) &&
           item.resourceRevision === invocation.resourceRevision,
       )
+    : [];
+  const resource = invocation?.resourceId
+    ? matches.length === 1
+      ? matches[0]
+      : undefined
     : resources.find((item) => item.command.toLowerCase() === command);
   if (!resource) {
     return null;

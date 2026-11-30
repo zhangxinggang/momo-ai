@@ -134,6 +134,7 @@ export async function chatCompletion(
   config: ISafetyScanAiConfig,
   messages: DAIChatMessage[],
   options?: {
+    signal?: AbortSignal;
     temperature?: number;
     maxTokens?: number;
     responseFormat?: { type: 'text' | 'json_object' };
@@ -195,7 +196,9 @@ export async function chatCompletion(
       method: 'POST',
       headers,
       body: JSON.stringify(body),
-      signal: controller.signal,
+      signal: options?.signal
+        ? AbortSignal.any([controller.signal, options.signal])
+        : controller.signal,
     });
 
     if (!response.ok) {

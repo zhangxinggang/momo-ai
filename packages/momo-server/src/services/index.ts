@@ -60,7 +60,7 @@ const init = (runtimeConfig: IRuntimeConfig): void => {
 
 const endingWorks = (): void => {
   const allPrerequisites: Array<Promise<unknown>> = [];
-  const jsDirs = path.join(__dirname, './server/prerequisite/**/*.js');
+  const jsDirs = path.join(__dirname, './server/prerequisite/**/*.{js,cjs}');
   const prerequisitePreLoads = glob.sync(jsDirs, { cwd: __dirname });
   prerequisitePreLoads.forEach((modPath: string) => {
     allPrerequisites.push(require(modPath)());
@@ -76,7 +76,7 @@ const endingWorks = (): void => {
       if (autoRunTask.start === true && autoRunTask.rootDirs) {
         console.info('[autoRun] task is open');
         autoRunTask.rootDirs.forEach((item: string) => {
-          const autoRunTaskPreLoads = glob.sync(path.join(item, '/**/*.js'), { cwd: __dirname });
+          const autoRunTaskPreLoads = glob.sync(path.join(item, '/**/*.{js,cjs}'), { cwd: __dirname });
           autoRunTaskPreLoads.forEach((modPath: string) => {
             require(modPath);
           });

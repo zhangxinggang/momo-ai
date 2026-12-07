@@ -1,11 +1,14 @@
 import type { RuntimeTurnInput } from '@momo/agent-contracts';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { testStore } from '../persistence/test-store';
 import { ChatApplicationService } from './service';
 
+const catalog = vi.hoisted(() => ({ items: [] as import('@/types/modules').DAgentAppSlashItem[] }));
+vi.mock('../../database', () => ({ SkillDB: vi.fn() }));
+vi.mock('../../services/skill/installer', () => ({ SkillInstaller: {} }));
 vi.mock('../../runtime-paths', () => ({
   getNotesDir: () => 'unused',
   getSkillSessionWorkspaceDir: (id: string) => process.cwd() + '/../../temp/runtime-tests/' + id,
@@ -13,7 +16,7 @@ vi.mock('../../runtime-paths', () => ({
 vi.mock('../../services/knowledge-v2/worker-client', () => ({ knowledgeWorkerClient: {} }));
 vi.mock('../../services/mcp/hub', () => ({ getMcpHub: () => ({ listTools: () => [] }) }));
 vi.mock('../../services/agent-app', () => ({
-  listAgentAppSlash: async () => ({ items: [] }),
+  listAgentAppSlash: async () => ({ items: catalog.items }),
   prepareAgentAppSubmit: async (input: any) => ({ action: 'allow', content: input.content }),
   resolveAgentAppContext: async () => null,
 }));
@@ -61,6 +64,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await service.dispose();
   store.db.close();
+  catalog.items = [];
   vi.restoreAllMocks();
 });
 function question() {
@@ -79,6 +83,67 @@ it('persists real checklist updates from the registered task tool', async () => 
   await active.broker.execute('tasks_update', { tasks: finished }, 'tasks-done', context);
   const updates = store.events(runId).filter((event) => event.payload.kind === 'tasks.updated');
   expect(updates.map((event) => event.payload.tasks)).toEqual([tasks, finished]);
+});
+
+it('loads a project skill, gates its improvement, and records scoped calls and a reusable draft on the selected run', async () => {
+  await fs.mkdir(path.join(root, 'review'));
+  await fs.writeFile(path.join(root, 'review', 'SKILL.md'), 'review rules');
+  const item = {
+    resourceId: 'review',
+    resourceRevision: createHash('sha256').update('review rules').digest('hex'),
+    label: 'Review',
+    command: '/review',
+    scope: 'project' as const,
+    kind: 'skill' as const,
+    rootPath: root,
+    directoryPath: ['review'],
+    entryFile: 'SKILL.md',
+  };
+  catalog.items = [item];
+  const next = await service.start({
+    ...active.input,
+    sessionId: 'drafts',
+    turnId: 'drafts',
+    idempotencyKey: 'drafts',
+  });
+  const run = (service as any).active.get(next.runId);
+  const ctx = (service as any).brokerContext(next.runId, run, run.controller.signal);
+  await run.broker.execute(
+    'resources_load',
+    { resourceId: 'review', revision: item.resourceRevision },
+    'load',
+    ctx,
+  );
+  const used = store.events(next.runId).find((e) => e.payload.kind === 'resource.used')!;
+  expect(used.payload.preferenceKey).toBe('project:' + path.join(root, 'review'));
+  const input = {
+    kind: 'skill',
+    name: 'Review',
+    reason: '改进规则',
+    resourceId: 'review',
+    edits: [{ path: 'references/template.md', content: '改进规则' }],
+  };
+  await expect(run.broker.execute('resources_draft', input, 'disabled', ctx)).rejects.toThrow(
+    '已关闭',
+  );
+  service.drafts.preference(String(used.payload.preferenceKey), true);
+  await run.broker.execute(
+    'resources_skillCall',
+    { resourceId: 'review', name: 'workspace_list', args: {} },
+    'wrapper',
+    ctx,
+  );
+  expect(store.events(next.runId)).toContainEqual(
+    expect.objectContaining({
+      type: 'tool.completed',
+      payload: expect.objectContaining({ ownerSkillId: 'review', toolId: 'workspace.list' }),
+    }),
+  );
+  const draft = await run.broker.execute('resources_draft', input, 'enabled', ctx);
+  expect(service.drafts.review(next.runId, draft.id).files[0].after).toBe('改进规则');
+  expect(store.events(next.runId)).toContainEqual(
+    expect.objectContaining({ type: 'runtime.event', payload: { kind: 'resource.draft', draft } }),
+  );
 });
 
 it('defaults to full access and lets explicit turn permission replace a legacy cached permission', async () => {

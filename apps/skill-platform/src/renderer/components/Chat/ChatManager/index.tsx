@@ -27,6 +27,7 @@ import {
   type IWorkspacePanelTab,
 } from '../ChatWorkspacePanel';
 import { selectWorkspaceTurn } from '../ChatWorkspacePanel/turn-workspace';
+import { DraftCount } from '../ChatWorkspacePanel/DraftCount';
 import { SaveToNoteAction } from '../SaveToNoteAction';
 
 import { SaveTemplate } from './SaveTemplate';
@@ -344,7 +345,7 @@ export function ChatManager({ visible = true }: { visible?: boolean }) {
                       setActivePanelTab('overview');
                       setIsPanelOpen(true);
                     }}>
-                    {chatMessage.isError ? '处理失败' : '本轮'}
+                    {chatMessage.isError ? '处理失败' : '本轮'} <DraftCount reply={chatMessage} />
                   </Button>
                   {chatMessage.generatedView &&
                     !isBidReviewTemplate(chatMessage.generatedView.content) &&

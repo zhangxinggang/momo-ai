@@ -48,7 +48,13 @@ export function projectToolDefinition(
   };
 }
 
+export interface BidReviewScope {
+  tenderCount: number;
+  excluded: { requirement: string; source: string }[];
+}
+
 export interface IToolTaskSnapshot {
+  bidReviewScope?: BidReviewScope;
   sessionId: string;
   projectId?: string;
   source?: SourceRef;
@@ -169,7 +175,7 @@ export async function executeToolTask(input: {
         invocations: positionedInvocations,
         sourceRefs: input.sources || [],
         systemPrompt: [
-          input.purpose !== 'definition' && input.submission && !input.skill
+          input.purpose !== 'definition' && input.submission && !input.skill && !input.resultAction
             ? '按业务指令提交字段时调用 model_generate 处理用户输入，再按结果契约展示其返回内容。'
             : '',
           input.resultAction

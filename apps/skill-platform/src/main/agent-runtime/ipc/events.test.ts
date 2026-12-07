@@ -2,7 +2,11 @@ import type { RuntimeTurnInput } from '@momo/agent-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testStore } from '../persistence/test-store';
 
-const mocks = vi.hoisted(() => ({ handler: undefined as any, clearSession: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  handler: undefined as any,
+  clearSession: vi.fn(),
+  review: vi.fn(),
+}));
 vi.mock('electron', () => ({
   app: { isPackaged: false },
   BrowserWindow: { fromWebContents: () => ({}), getAllWindows: () => [] },
@@ -16,12 +20,14 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../../runtime-paths', () => ({
   getUserDataPath: () => 'unused',
+  getAppTempDir: () => 'unused',
   getProjectRoot: () => 'unused',
 }));
 vi.mock('../supervisor/bundles', () => ({ RuntimeBundles: class {} }));
 vi.mock('../application/service', () => ({
   ChatApplicationService: class {
     clearSession = mocks.clearSession;
+    drafts = { review: mocks.review };
     async start() {
       return { runId: 'run' };
     }
@@ -82,6 +88,12 @@ describe('runtime event replay IPC', () => {
     await expect(mocks.handler(otherWindow, 'events', { runId: 'run' })).rejects.toThrow(
       'SESSION_OWNED_BY_OTHER_WINDOW',
     );
+    await expect(
+      mocks.handler(otherWindow, 'reviewResourceDraft', { runId: 'run', id: 'draft' }),
+    ).rejects.toThrow('SESSION_OWNED_BY_OTHER_WINDOW');
+    expect(mocks.review).not.toHaveBeenCalled();
+    await mocks.handler(event, 'reviewResourceDraft', { runId: 'run', id: 'draft' });
+    expect(mocks.review).toHaveBeenCalledWith('run', 'draft');
     await expect(mocks.handler(otherWindow, 'cancel', { runId: 'run' })).rejects.toThrow(
       'SESSION_OWNED_BY_OTHER_WINDOW',
     );

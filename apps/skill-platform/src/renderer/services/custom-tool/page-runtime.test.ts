@@ -90,7 +90,7 @@ it('persists progress and results independently of a mounted page and rejects du
 it('loads a complete result only through a registered artifact reference', async () => {
   mocks.execute.mockResolvedValue({
     status: 'completed',
-    content: '{"resultSourceId":"report"}',
+    content: '{"resultSourceId":"report"}\n\n已完成审查。',
     events: [
       {
         type: 'artifact.created',
@@ -107,6 +107,59 @@ it('loads a complete result only through a registered artifact reference', async
   });
   await expect(runPageTask(input)).rejects.toThrow('结果文件不可用');
   expect(mocks.load).toHaveBeenCalledTimes(1);
+});
+it('keeps excluded checks in the report history and sends only selected checks for review', async () => {
+  const action = {
+    ...input.action,
+    result: 'report' as const,
+    checklistCoverage: { field: 'checklist', label: 'requirement', section: 'matrix' },
+  };
+  const tender = new File(['tender'], '招标.docx');
+  const bid = new File(['bid'], '投标.docx');
+  const selected = { requirement: '15 天内交货', source: '招标第 2 页' };
+  const excluded = [{ requirement: '提供样品', source: '招标第 3 页' }];
+  const review = {
+    title: '交付条件核对',
+    summary: '按已选项审查',
+    sections: [{
+      id: 'matrix', title: '逐项审查', emptyMessage: '', groups: [{
+        id: 'delivery', title: '交付条件', blocks: [{
+          type: 'table',
+          columns: ['审查项', '结论', '投标响应', '处理建议'],
+          rows: [{
+            cells: [selected.requirement, '不符合', '承诺 30 天交货', '缩短交货期'],
+            source: '招标依据：招标第 2 页\n投标证据：投标第 1 页',
+          }],
+        }],
+      }],
+    }],
+  };
+  mocks.upload.mockResolvedValue([
+    { sourceRef: { sourceId: 'tender', name: tender.name } },
+    { sourceRef: { sourceId: 'bid', name: bid.name } },
+  ]);
+  mocks.execute.mockResolvedValue({
+    status: 'completed',
+    content: '{"resultSourceId":"review"}\n\n已完成。',
+    events: [{ type: 'artifact.created', payload: { sourceRef: { sourceId: 'review', size: 1000 } } }],
+  });
+  mocks.load.mockResolvedValue([{ encoding: 'utf8', content: JSON.stringify(review) }]);
+  const fields = {
+    checklist: [selected],
+    excluded,
+    roles: [
+      { position: 1, name: tender.name, role: '招标文件' },
+      { position: 2, name: bid.name, role: '投标文件' },
+    ],
+  };
+  await expect(runPageTask({ ...input, action, bidReview: true, files: [tender, bid], fields }))
+    .resolves.toEqual(review);
+  expect(mocks.execute.mock.calls[0][0].submission.formState).toEqual({
+    checklist: [selected], roles: fields.roles,
+  });
+  expect(useToolTaskStore.getState().reportHistory[input.key][0]).toMatchObject({
+    report: review, bidReviewScope: { tenderCount: 1, excluded },
+  });
 });
 it('cancels a live task without accepting a late result', async () => {
   let finish!: (value: any) => void;

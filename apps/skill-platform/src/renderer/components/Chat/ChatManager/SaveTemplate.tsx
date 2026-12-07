@@ -3,7 +3,7 @@ import type { ICustomToolTreeNode } from '@/types/modules';
 import type { IChatMessage } from '@momo/aichat';
 import { useChatContext } from '@momo/aichat';
 import { toAIConfig } from '@renderer/services/ai/defaults';
-import { isBidReviewTemplate } from '@renderer/services/aichat/bid-review-template';
+import { isBidReviewTemplate, refreshBidReviewView } from '@renderer/services/aichat/bid-review-template';
 import { createCustomTool, listCustomToolTree } from '@renderer/services/custom-tool/api';
 import { generateCustomToolView } from '@renderer/services/custom-tool/generation';
 import { useCustomToolStore } from '@renderer/store/custom-tool';
@@ -48,7 +48,7 @@ export function SaveTemplate({ message }: { message: IChatMessage }) {
     }
   }
   async function extractTemplate() {
-    if (view.kind === 'html' && isBidReviewTemplate(view.content)) return view;
+    if (view.kind === 'html' && isBidReviewTemplate(view.content)) return refreshBidReviewView(view);
     // A single FileTask declares only the reusable upload interface. Its result, selected
     // file and user state live exclusively in the separate task store.
     if (

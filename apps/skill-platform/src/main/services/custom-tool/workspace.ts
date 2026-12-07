@@ -561,6 +561,38 @@ export class CustomToolWorkspaceService {
     fs.rmSync(target, { recursive: true, force: false });
   }
 
+  async publishPlugin(name: string, plugin: ICustomToolPlugin, source: string, draftId: string) {
+    const target = this.resolve(validateName(name));
+    if (
+      this.isModernTool(target) &&
+      (readDefinition(target) as IPersistedDefinition & { draftId?: string }).draftId === draftId
+    )
+      return name;
+    this.assertAvailable(null, name);
+    this.assertIdentifierAvailable(plugin.identifier);
+    const validation = await validatePlugin(source, plugin);
+    this.assertIdentifierAvailable(plugin.identifier);
+    this.assertAvailable(null, name);
+    const stage = fs.mkdtempSync(path.join(this.ensureRoot(), '.publish-'));
+    try {
+      writeAtomic(path.join(stage, 'execute.js'), source);
+      writeAtomic(path.join(stage, 'plugin.json'), JSON.stringify(plugin, null, 2));
+      writeAtomic(path.join(stage, 'index.mjs'), pluginEntrySource(plugin));
+      writeAtomic(
+        path.join(stage, DEFINITION_FILE),
+        JSON.stringify(
+          { version: 1, kind: 'plugin', name, components: {}, source, plugin, validation, draftId },
+          null,
+          2,
+        ),
+      );
+      fs.renameSync(stage, target);
+      return name;
+    } finally {
+      fs.rmSync(stage, { recursive: true, force: true });
+    }
+  }
+
   async savePlugin(toolPath: string, input: ICustomToolSaveInput): Promise<ICustomToolDocument> {
     const directory = this.resolve(toolPath);
     const before = fs.readFileSync(path.join(directory, DEFINITION_FILE), 'utf8');

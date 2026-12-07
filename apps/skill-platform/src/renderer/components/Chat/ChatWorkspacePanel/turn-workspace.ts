@@ -1,3 +1,4 @@
+import type { TurnResourceDraft } from '@/shared/turn-resources';
 import type { RunEvent } from '@momo/agent-contracts';
 import {
   getToolActivities,
@@ -18,7 +19,10 @@ export function selectWorkspaceTurn(messages: IChatMessage[], replyId?: string) 
 }
 
 export function workspaceTurnResources(user?: IChatMessage, reply?: IChatMessage) {
-  const skills = new Map<string, ISlashInvocation>();
+  const skills = new Map<
+    string,
+    ISlashInvocation & { preferenceKey?: string; draftUnavailable?: string }
+  >();
   for (const resource of user?.invocations ?? (user?.invocation ? [user.invocation] : []))
     skills.set(resource.resourceId, resource);
 
@@ -27,11 +31,19 @@ export function workspaceTurnResources(user?: IChatMessage, reply?: IChatMessage
     if (event.type === 'runtime.event' && payload.kind === 'resource.used') {
       const resource = payload.resource as ISlashInvocation | undefined;
       if (resource?.resourceId && (resource.kind === 'skill' || resource.kind === 'command'))
-        skills.set(resource.resourceId, resource);
+        skills.set(resource.resourceId, {
+          ...resource,
+          ...(typeof payload.preferenceKey === 'string' && {
+            preferenceKey: payload.preferenceKey,
+          }),
+          ...(typeof payload.draftUnavailable === 'string' && {
+            draftUnavailable: payload.draftUnavailable,
+          }),
+        });
     }
   }
   const tools = new Map<string, { id: string; title: string; count: number; failed: boolean }>();
-  for (const tool of getToolActivities(reply?.runtimeEvents ?? [])) {
+  for (const tool of turnToolActivities(reply)) {
     const id = tool.toolId;
     if (!id) continue;
     const previous = tools.get(id);
@@ -43,6 +55,47 @@ export function workspaceTurnResources(user?: IChatMessage, reply?: IChatMessage
     });
   }
   return { skills: [...skills.values()], tools: [...tools.values()] };
+}
+
+export function turnToolActivities(reply?: IChatMessage, owner?: string) {
+  const events = reply?.runtimeEvents ?? [];
+  const owners = new Map(
+    events
+      .filter((e) => typeof e.payload.ownerSkillId === 'string')
+      .map((e) => [e.payload.callId, e.payload.ownerSkillId]),
+  );
+  return getToolActivities(events).filter(
+    (tool) =>
+      owners.get(tool.key) === owner &&
+      ![
+        'resources_skillCall',
+        'resources.skillCall',
+        'resources_draft',
+        'resources.draft',
+        'resources.tryTool',
+        'resources_tryTool',
+      ].includes(tool.toolId),
+  );
+}
+
+export function turnDrafts(reply?: IChatMessage) {
+  const drafts = new Map<string, { runId: string; draft: TurnResourceDraft }>();
+  for (const event of reply?.runtimeEvents ?? []) {
+    if (event.type !== 'runtime.event' || event.payload.kind !== 'resource.draft') continue;
+    const draft = event.payload.draft as TurnResourceDraft;
+    if (draft?.id) drafts.set(draft.id, { runId: event.runId, draft });
+  }
+  const uses = getToolActivities(reply?.runtimeEvents ?? []).filter(
+    (t) => t.toolId === 'resources.tryTool' || t.toolId === 'resources_tryTool',
+  );
+  return [...drafts.values()].map((item) => {
+    const calls = uses.filter(
+      (t) => (t.arguments as { id?: string } | undefined)?.id === item.draft.id,
+    );
+    return calls.length
+      ? { ...item, count: calls.length, failed: calls.some((t) => t.status === 'failed') }
+      : item;
+  });
 }
 
 type WorkspaceTask = { id: string; title: string; status: 'pending' | 'running' | 'completed' };

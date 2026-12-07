@@ -6,10 +6,13 @@ Windows 产物以“少量归档 + 扁平原生文件”为边界，避免在安
 flowchart LR
   Main[main / preload / knowledge-worker] --> Minify[esbuild 压缩并保留运行时类名]
   Minify --> AppAsar[resources/app.asar]
-  External[运行时 external 依赖] --> AppAsar
+  Workspace[pnpm-workspace.yaml 与 pnpm-lock.yaml] --> Collector[electron-builder 的 pnpm 依赖收集]
+  External[运行时 external 依赖] --> Collector --> AppAsar
   UI[React / OpenUI 等构建依赖] --> Renderer[static 前端产物]
   NativeDeps[LanceDB / Xberg / SQLite 平台二进制] --> Native[resources/native]
   HarnessDist[packages/momo-harness-runner/dist] --> Closure[CLI 字面量导入 + momo profile + bridge 依赖闭包]
+  HostGlue[宿主生成的 Cordis 注册模块] -->|运行时 data URL| Bridge[momo-host-bridge]
+  Bridge --> Closure
   Closure --> Stage[生产 staging 压缩并重新生成摘要和 bundleId]
   Stage --> Probe[真实 CLI 和 profile 启动校验]
   Probe --> Storage[tar + Brotli 整块压缩 + storage.json]
@@ -36,8 +39,12 @@ flowchart LR
 
 ## 生产包边界
 
-- 根目录执行 `pnpm electron:build:win` 转发到 `AIM` 的 Windows 构建；`@momo/electron` 是共享 Electron 基础模块，其独立打包命令不等同于 AIM 产品构建。
+依赖扫描器识别 `momo-host-bridge/host-tools.mjs` 中从宿主注册源码构造的固定 data URL 表达式。该模块在内存中加载，无需添加磁盘依赖。扫描器仍逐项检查同文件和其他文件的所有导入。
+
+- 根目录的 `npm run electron:build:win` 和 `pnpm electron:build:win` 都转发到 `AIM` 的 Windows 构建。`@momo/electron` 是共享 Electron 基础模块，提供独立的打包命令。
+- electron-builder 从应用目录向上查找 `pnpm-workspace.yaml`，并用 pnpm 收集生产依赖。Windows 的 Git `pwd` 可能返回 `/g/...` 形式的路径，旧版 electron-builder 会因此丢失工作区根目录并回退到 npm。
 - `dependencies` 只保留 Vite 外置的运行时模块及平台 binding；已经进入 bundle 的 OpenUI、工作区模块和通用库归入 `devDependencies`。主进程保留函数/类名，避免 TypeORM 未显式命名的实体表名发生变化。
+- pnpm 将 `http-errors` 1.x 的传递依赖 `depd` 固定到 2.0.0，使用上游移除了直接 `eval` 的实现。
 - LanceDB 的必需 peer `apache-arrow` 显式声明为生产依赖，避免 electron-builder 的依赖收集遗漏；`afterPack` 使用成品 Electron 执行 SQLite 读写、LanceDB 向量写入/检索、Xberg HTML 提取和 TypeORM/log4js 加载，确认归档中的 JS 与 native 闭包可运行。
 - Harness 的 npm 安装及锁文件维持完整上游依赖。生产阶段从根依赖、profile 插件名、桥接插件导入出发，递归保留 dependencies / peers / 已安装的 optional dependencies；仅 CLI carrier 使用其全部 JS 模块的字面量 import 代替上游默认 profile 集合。新的不透明动态导入或缺失的必需依赖会阻止打包。
 - 生产 carrier 的 `package.json` 声明所保留的顶层依赖闭包，确保上游 profile resolver 在仓库外也能解析所有内置插件。未启用的上游独立 UI、调试器、语音和 Office profile 不随 AIM 分发；应用使用的模型提供方、附件、技能、进程与工具桥接依赖仍保留。

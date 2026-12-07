@@ -29,7 +29,19 @@ vi.mock('@renderer/store', () => ({
 vi.mock('@renderer/store/chat', () => ({
   useChatProjectStore: (selector: any) => selector({ activeAgentAppIds: ['cursor'] }),
 }));
-vi.mock('antd', () => ({ App: { useApp: () => ({ message: { error: mocks.error } }) } }));
+vi.mock('antd', () => {
+  const message = { error: mocks.error };
+  return {
+    App: { useApp: () => ({ message }) },
+    Switch: (props: { checked: boolean; disabled: boolean; onChange: (v: boolean) => void }) =>
+      createElement('input', {
+        type: 'checkbox',
+        checked: props.checked,
+        disabled: props.disabled,
+        onChange: () => props.onChange(!props.checked),
+      }),
+  };
+});
 vi.mock('@renderer/components/Skill/SkillFileEditor', () => ({
   SkillFileEditor: ({ skillId, requestedPath, onSave }) =>
     createElement('button', { onClick: onSave }, `保存 ${skillId}/${requestedPath.path}`),
@@ -37,6 +49,11 @@ vi.mock('@renderer/components/Skill/SkillFileEditor', () => ({
 
 it('opens the current skill and plugin by stable identifiers from the selected turn', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const skillEvolution = vi.fn(async (_id: string, enabled = false) => enabled);
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { agentRuntime: { skillEvolution } },
+  });
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
@@ -67,6 +84,11 @@ it('opens the current skill and plugin by stable identifiers from the selected t
   };
   try {
     await act(async () => root.render(createElement(TurnSkills, { user, roots: ['G:/project'] })));
+    const evolution = host.querySelector('input')!;
+    expect(evolution.checked).toBe(false);
+    await act(async () => evolution.click());
+    expect(evolution.checked).toBe(true);
+    expect(skillEvolution).toHaveBeenCalledWith(invocation.resourceId, true);
     await act(async () => host.querySelector('button')!.click());
     expect(host.textContent).toContain('保存 skill-review/SKILL.md');
     await act(async () => [...host.querySelectorAll('button')].at(-1)!.click());
@@ -80,6 +102,7 @@ it('opens the current skill and plugin by stable identifiers from the selected t
   } finally {
     await act(async () => root.unmount());
     host.remove();
+    Reflect.deleteProperty(window, 'api');
     vi.unstubAllGlobals();
   }
 });

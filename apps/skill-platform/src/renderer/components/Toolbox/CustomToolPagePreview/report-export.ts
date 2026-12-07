@@ -1,8 +1,9 @@
 import { reportSchema, type ToolReport } from '@/shared/tool-page';
+import type { BidReviewScope } from '@renderer/services/custom-tool/tool-task';
 import { exportInterfaceToDocx } from '../CustomToolOpenUIPreview/export-docx';
 
 /** Build the full semantic document from data, independent of the selected tabs. */
-export function reportExportSurface(report: ToolReport): HTMLElement {
+export function reportExportSurface(report: ToolReport, scope?: BidReviewScope): HTMLElement {
   const surface = document.createElement('article');
   const add = (tag: string, text: string, parent: HTMLElement = surface) => {
     const node = document.createElement(tag);
@@ -40,12 +41,19 @@ export function reportExportSurface(report: ToolReport): HTMLElement {
       }
     }
   }
+  if (scope?.excluded.length) {
+    add('h2', '非本次范围');
+    const list = add('ul', '');
+    for (const { requirement, source } of scope.excluded) {
+      add('li', requirement + (source ? ' · ' + source : ''), list);
+    }
+  }
   return surface;
 }
-export async function exportToolReport(value: unknown) {
+export async function exportToolReport(value: unknown, scope?: BidReviewScope) {
   const report = reportSchema.parse(value);
   await exportInterfaceToDocx(
-    reportExportSurface(report),
+    reportExportSurface(report, scope),
     `${report.title.replace(/[<>:"/\\|?*]/g, '_')}.docx`,
   );
 }

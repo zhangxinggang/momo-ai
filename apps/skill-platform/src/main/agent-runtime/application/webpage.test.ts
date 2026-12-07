@@ -6,6 +6,8 @@ import { testStore } from '../persistence/test-store';
 import { ChatApplicationService } from './service';
 
 const mocks = vi.hoisted(() => ({ prepare: vi.fn() }));
+vi.mock('../../database', () => ({ SkillDB: vi.fn() }));
+vi.mock('../../services/skill/installer', () => ({ SkillInstaller: {} }));
 vi.mock('../../runtime-paths', () => ({
   getNotesDir: () => 'unused',
   getSkillSessionWorkspaceDir: (id: string) => process.cwd() + '/../../temp/runtime-tests/' + id,

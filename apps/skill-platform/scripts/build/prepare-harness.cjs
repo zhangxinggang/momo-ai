@@ -34,13 +34,22 @@ function packageName(specifier) {
     .join('/');
 }
 
-async function importsIn(files) {
+async function importsIn(files, hostRegistrationFile) {
   await lexer.init;
   const names = new Set();
   for (const file of files.filter((file) => /\.[cm]?js$/.test(file))) {
     const code = await fs.readFile(file, 'utf8');
     for (const item of lexer.parse(code)[0]) {
       if (item.d === -2) continue; // import.meta
+      // The host generates this self-contained Cordis registration module. Its
+      // data URL resolves in memory and contributes no disk package dependency.
+      if (
+        file === hostRegistrationFile &&
+        item.d >= 0 &&
+        code.slice(item.s, item.e).trim() ===
+          "'data:text/javascript;base64,' + Buffer.from(tool.registrationSource).toString('base64')"
+      )
+        continue;
       if (!item.n) throw new Error('Unaudited dynamic Harness import: ' + file);
       const name = packageName(item.n);
       if (name) names.add(name);
@@ -104,7 +113,10 @@ async function selectPackages(root) {
   const profilePackages = [...profile.matchAll(/name:\s*['"](@[^'"\s]+)['"]/g)].map(
     (match) => match[1],
   );
-  const pluginPackages = await importsIn(await walk(path.join(root, 'plugins')));
+  const pluginPackages = await importsIn(
+    await walk(path.join(root, 'plugins')),
+    path.join(root, 'plugins/momo-host-bridge/host-tools.mjs'),
+  );
   for (const name of new Set([
     ...Object.keys(rootPackage.dependencies),
     ...profilePackages,

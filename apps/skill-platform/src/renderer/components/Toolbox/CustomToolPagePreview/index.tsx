@@ -1,6 +1,7 @@
 import type { ToolPageActions } from '@/shared/tool-page';
 import { reportSchema } from '@/shared/tool-page';
 import { useChatContext } from '@momo/aichat';
+import { isCurrentBidReviewTemplate } from '@renderer/services/aichat/bid-review-template';
 import { useTrackAiChatGeneration } from '@renderer/hooks/useAiChatGenerationActivity';
 import { isPageRequest, toolPageSource } from '@renderer/services/custom-tool/page-bridge';
 import {
@@ -16,6 +17,7 @@ import { ArrowLeftIcon, DownloadIcon, HistoryIcon, LoaderCircleIcon, Settings2Ic
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ViewSourcesContext } from '../CustomToolOpenUIPreview/WorkspaceComponents';
+import { BidReviewReport } from './BidReviewReport';
 import { ReportView } from './ReportView';
 import styles from './index.module.less';
 import { exportToolReport } from './report-export';
@@ -36,6 +38,7 @@ export function CustomToolPagePreview({
   exportToolbar?: HTMLElement | null;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const bidReview = isCurrentBidReviewTemplate(content);
   const { currentModel, currentProjectId } = useChatContext();
   const models = useSettingsStore((state) => state.aiModels);
   const key = pageTaskKey(toolId, currentProjectId ?? undefined, actions);
@@ -68,7 +71,9 @@ export function CustomToolPagePreview({
     setExporting(true);
     setError('');
     try {
-      await exportToolReport(historical?.report ?? useToolTaskStore.getState().tasks[key]?.result);
+      const current = useToolTaskStore.getState().tasks[key];
+      if (historical) await exportToolReport(historical.report, historical.bidReviewScope);
+      else await exportToolReport(current?.result, current?.bidReviewScope);
     } catch {
       setError('报告导出失败，请重试');
       throw new Error('报告导出失败，请重试');
@@ -139,6 +144,7 @@ export function CustomToolPagePreview({
             projectId: currentProjectId ?? undefined,
             fields: payload.fields,
             files: payload.files,
+            bidReview,
           }),
         );
       } catch (error) {
@@ -147,7 +153,7 @@ export function CustomToolPagePreview({
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [key, token, actions, models, currentModel, currentProjectId, disabled, exporting, busy, historical]);
+  }, [key, token, actions, models, currentModel, currentProjectId, disabled, exporting, busy, historical, bidReview]);
   useEffect(() => {
     frame.current?.contentWindow?.postMessage(
       { channel: 'momo-host', token, state: publicState() },
@@ -161,11 +167,27 @@ export function CustomToolPagePreview({
       disabled={exporting}
       onClick={() => void exportReport().catch(() => {})}>
       <DownloadIcon size={16} />
-      {exporting ? '正在导出…' : '导出 Word'}
+      {exporting ? '正在导出…' : bidReview ? '导出 Word 报告' : '导出 Word'}
     </button>
   );
   const viewReport = report && !busy && !inputVisible;
   const failure = error || snapshot?.error;
+  const originals = historical?.sources ?? (snapshot ? taskSources(snapshot) : []);
+  const reportActions = viewReport && (
+    <>
+      <button
+        type='button'
+        className={styles.secondary}
+        onClick={() => {
+          setInputVisible(true);
+          setSelectedReport(undefined);
+        }}>
+        <ArrowLeftIcon size={16} />
+        {bidReview ? '返回审查' : '返回文件'}
+      </button>
+      {exportToolbar === undefined && exportButton}
+    </>
+  );
   const historyButton = Boolean(history?.length) && (
     <button
       type='button'
@@ -236,6 +258,14 @@ export function CustomToolPagePreview({
       />
       {busy && (
         <section className={styles.progress} aria-label='正在处理文件'>
+          {bidReview && (
+            <ol className={styles.bidSteps} aria-label='审查步骤'>
+              <li>1 上传文件</li>
+              <li aria-current={snapshot?.bidReviewScope ? undefined : 'step'}>2 提取审查项</li>
+              <li aria-current={snapshot?.bidReviewScope ? 'step' : undefined}>3 执行审查</li>
+              <li>4 审查结果</li>
+            </ol>
+          )}
           <header className={styles.progressHeader}>
             <div>
               <h2>{snapshot?.actionTitle || '正在处理文件'}</h2>
@@ -259,25 +289,16 @@ export function CustomToolPagePreview({
         </section>
       )}
       {viewReport && (
-        <ViewSourcesContext.Provider value={historical?.sources ?? (snapshot ? taskSources(snapshot) : [])}>
-          <ReportView
-            report={report}
-            actions={
-              <>
-                <button
-                  type='button'
-                  className={styles.secondary}
-                  onClick={() => {
-                    setInputVisible(true);
-                    setSelectedReport(undefined);
-                  }}>
-                  <ArrowLeftIcon size={16} />
-                  返回文件
-                </button>
-                {exportToolbar === undefined && exportButton}
-              </>
-            }
-          />
+        <ViewSourcesContext.Provider value={originals}>
+          {bidReview ? (
+            <BidReviewReport
+              key={historical?.id ?? snapshot?.sessionId}
+              report={report}
+              actions={reportActions}
+              sources={originals}
+              scope={historical ? historical.bidReviewScope : snapshot?.bidReviewScope}
+            />
+          ) : <ReportView report={report} actions={reportActions} />}
         </ViewSourcesContext.Provider>
       )}
     </div>

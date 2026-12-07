@@ -44,7 +44,19 @@ it('focuses the exact existing page and retains both guest elements when request
     expect(host.querySelector('webview[src*="id=2"]')).toBe(second);
     expect(original?.parentElement?.getAttribute('aria-hidden')).toBe('false');
     expect(second?.parentElement?.getAttribute('aria-hidden')).toBe('true');
+    const menu = host.querySelector<HTMLDetailsElement>('details')!;
+    expect(menu.textContent).toContain('example.com/detail?id=1');
+    expect(menu.textContent).toContain('example.com/detail?id=2');
+    const firstAddress = Array.from(menu.querySelectorAll('button')).filter((button) =>
+      button.title === 'https://example.com/detail?id=1');
+    expect(firstAddress).toHaveLength(1);
+    await act(async () => firstAddress[0].click());
+    expect(host.querySelector('webview[src*="id=1"]')).toBe(original);
+    expect(JSON.parse(localStorage.getItem('chat-browser.address-history')!)).toEqual([
+      'https://example.com/detail?id=1', 'https://example.com/detail?id=2',
+    ]);
   } finally {
+    localStorage.removeItem('chat-browser.address-history');
     await act(async () => root.unmount());
     host.remove();
     vi.unstubAllGlobals();

@@ -74,3 +74,21 @@ flowchart LR
 `default/skills/catalog.json` 统一声明技能源目录及自动安装标记。构建脚本按目录生成 ZIP；Main 启动仅补装缺失的 autoInstall 技能，保留用户已有同名版本。新增默认技能只修改清单与资源，不在运行时增加业务名称分支。默认提供 interactive-tool-builder、rea-page-rebuild 与 tender-document-parser，均经现有技能仓库和命令目录使用。
 
 技能与命令选择器按根目录展示 Tab。项目资源 ID 纳入根路径，使不同项目的同名相对路径能独立选中；历史调用的旧 ID 在同一 revision 唯一匹配时可继续展开。
+
+## 对话中的技能更改
+
+```mermaid
+flowchart LR
+  Catalog[应用或 Agent 技能目录] -->|本轮显式引用或动态加载| Base[技能包基线]
+  Pref[(agent_kv 逐技能自进化偏好)] --> Gate[草稿生成条件]
+  Base --> Gate
+  Gate --> Draft[(本轮草稿与变更前文件)]
+  Draft -->|用户比较并替换| Check[比较当前包版本]
+  Check --> Repo[原技能目录]
+  Repo -->|应用技能正文同步| DB[SkillDB]
+  Draft -->|另存| New[新的用户技能]
+```
+
+自进化开关缺省关闭。可调用的系统默认包更新已安装副本并保留来源。替换只写入差异文件；恢复使用相反方向的版本检查。项目与全局资源保留原作用域。
+
+新增与另存的技能进入现有用户技能仓库，以 `SKILL.md` 为入口，`references/`、`scripts/`、`assets/` 保留相对路径。每轮的草稿和版本基线存入 Agent SQLite，正式技能目录只接收用户确认的文件。提交日志支持启动后继续完成已确认的写入。快照跳过隐藏项、依赖目录及 Python 缓存，含符号链接或超过 32 MiB、4096 项的包仍可在问答中使用，面板会显示无法生成草稿的原因。

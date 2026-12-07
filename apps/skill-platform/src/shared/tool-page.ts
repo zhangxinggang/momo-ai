@@ -134,13 +134,18 @@ export function parseToolResult(content: string, action: ToolPageAction): unknow
 }
 
 export function toolResultSourceId(content: string): string | undefined {
+  // Some agents append a human-readable summary after the machine result.
+  // Only extract a leading reference envelope. Full report JSON remains strict.
+  const raw = content.trim();
+  const fenced = /^```json[^\S\r\n]*\r?\n([\s\S]*?)\r?\n```(?=\s|$)/i.exec(raw);
+  const inline = /^(\{\s*"resultSourceId"\s*:\s*"(?:[^"\\\r\n]|\\.)*"\s*\})(?=\s|$)/.exec(raw);
   try {
-    const raw = content.trim().replace(/^```json\s*\n([\s\S]*?)\n```$/, '$1');
-    const value = JSON.parse(raw);
+    const value = JSON.parse(fenced?.[1] ?? inline?.[1] ?? raw);
     return value &&
       typeof value === 'object' &&
       Object.keys(value).length === 1 &&
-      typeof value.resultSourceId === 'string'
+      typeof value.resultSourceId === 'string' &&
+      value.resultSourceId.trim()
       ? value.resultSourceId
       : undefined;
   } catch {

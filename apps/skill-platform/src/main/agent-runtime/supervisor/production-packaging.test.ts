@@ -65,6 +65,18 @@ describe('production Harness dependency boundary', () => {
     expect(selected).not.toContain('node_modules/unused-ui');
   });
 
+  it('accepts the shipped in-memory registration and rejects other computed imports at the same site', async () => {
+    const file = 'plugins/momo-host-bridge/host-tools.mjs';
+    const shipped = await fs.readFile(
+      path.resolve('default/plugins/builtIn/momo-host-bridge/host-tools.mjs'),
+      'utf8',
+    );
+    await write(file, shipped);
+    await expect(selectPackages(root)).resolves.toBeInstanceOf(Map);
+    await write(file, shipped + '\nimport(tool.registrationSource);');
+    await expect(selectPackages(root)).rejects.toThrow('Unaudited dynamic Harness import');
+  });
+
   it('fails when a required peer is absent or the upstream CLI adds an opaque dynamic import', async () => {
     await write('node_modules/peer/package.json', '{"dependencies":{"missing":"1"}}');
     await expect(selectPackages(root)).rejects.toThrow('Missing Harness dependency missing');

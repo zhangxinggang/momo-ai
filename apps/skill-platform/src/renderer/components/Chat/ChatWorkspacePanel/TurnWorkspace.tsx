@@ -1,3 +1,6 @@
+import { ResourceDraftCard } from './ResourceDraftCard';
+import { SkillEvolutionSwitch } from '@renderer/components/Skill/SkillEvolutionSwitch';
+import { toolLabel } from '@momo/aichat';
 import type { ICustomToolTreeNode } from '@/types/modules';
 import type { IChatMessage, ISlashInvocation } from '@momo/aichat';
 import { SkillFileEditor } from '@renderer/components/Skill/SkillFileEditor';
@@ -35,6 +38,8 @@ import { lazy, Suspense, useState } from 'react';
 import type { EWorkspacePanelTab } from './index';
 import styles from './index.module.less';
 import {
+  turnDrafts,
+  turnToolActivities,
   workspaceTurnActivity,
   workspaceTurnFailure,
   workspaceTurnResources,
@@ -239,22 +244,34 @@ export function TurnOverview({
         </details>
         <details open>
           <summary>
-            工具
+            独立工具
+            {tools.length > 0 &&
+              !reply?.runtimeEvents?.some((e) => e.payload.scope === 'standalone') && (
+                <small>历史记录归属未知</small>
+              )}
             {tools.length > 0 && <small>{tools.length} 项</small>}
             <ChevronDownIcon size={14} aria-hidden />
           </summary>
+          {turnDrafts(reply)
+            .filter((item) => item.draft.kind === 'tool')
+            .map((item) => (
+              <ResourceDraftCard key={item.draft.id} {...item} />
+            ))}
           {tools.length > 0 ? (
             <ul className={styles.activityFiles}>
               {tools.map((tool) => (
                 <li key={tool.id}>
                   <button type='button' onClick={() => onOpen('tools')}>
-                    <PackageIcon size={15} aria-hidden /> {tool.title}
+                    <PackageIcon size={15} aria-hidden /> {tool.title} · {tool.count} 次{' '}
+                    {tool.failed ? ' · 有失败记录' : ''}
                   </button>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className={styles.turnEmpty}>本轮暂无工具调用。</p>
+            !turnDrafts(reply).some((item) => item.draft.kind === 'tool') && (
+              <p className={styles.turnEmpty}>本轮暂无独立工具调用。</p>
+            )
           )}
         </details>
       </div>
@@ -313,7 +330,14 @@ export function TurnSkills({
           <h2>本轮技能与命令</h2>
         </header>
       )}
-      {!skills.length && <p className={styles.turnEmpty}>本轮还未使用技能或命令。</p>}
+      {turnDrafts(reply)
+        .filter((item) => item.draft.kind === 'skill')
+        .map((item) => (
+          <ResourceDraftCard key={item.draft.id} {...item} />
+        ))}
+      {!skills.length && !turnDrafts(reply).some((item) => item.draft.kind === 'skill') && (
+        <p className={styles.turnEmpty}>本轮还未使用技能或命令。</p>
+      )}
       <ul className={styles.turnResources}>
         {skills.map((resource) => (
           <li key={resource.resourceId}>
@@ -323,6 +347,20 @@ export function TurnSkills({
               <small>
                 {resource.command} · {resource.agentAppName || '应用技能'}
               </small>
+              {resource.kind === 'skill' && (
+                <SkillEvolutionSwitch resourceKey={resource.preferenceKey || resource.resourceId} />
+              )}
+              {resource.draftUnavailable && (
+                <small>无法生成改进草稿：{resource.draftUnavailable}</small>
+              )}
+              {turnToolActivities(reply, resource.resourceId).length > 0 && (
+                <details>
+                  <summary>技能内部调用</summary>
+                  {turnToolActivities(reply, resource.resourceId).map((t) => (
+                    <small key={t.key}>{toolLabel(t)}</small>
+                  ))}
+                </details>
+              )}
             </span>
             <button
               type='button'

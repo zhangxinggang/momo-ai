@@ -12,6 +12,9 @@ export class AgentStore {
       CREATE TABLE IF NOT EXISTS agent_sources(id TEXT PRIMARY KEY,revision TEXT NOT NULL,metadata TEXT NOT NULL,blob_id TEXT NOT NULL,derived_text TEXT NOT NULL DEFAULT '');
       CREATE TABLE IF NOT EXISTS agent_contexts(id TEXT PRIMARY KEY,run_id TEXT NOT NULL,manifest TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS agent_grants(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,tool_id TEXT NOT NULL,revision TEXT NOT NULL,target_hash TEXT NOT NULL,expires_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS agent_resource_drafts(id TEXT PRIMARY KEY,run_id TEXT NOT NULL,payload TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS agent_resource_drafts_run ON agent_resource_drafts(run_id);
+      CREATE TABLE IF NOT EXISTS agent_resource_commits(id TEXT PRIMARY KEY,run_id TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS agent_audit(id TEXT PRIMARY KEY,run_id TEXT NOT NULL,kind TEXT NOT NULL,payload TEXT NOT NULL,created_at INTEGER NOT NULL);
     `);
     // A killed runtime never becomes a successful turn on restart.
@@ -57,6 +60,8 @@ export class AgentStore {
         this.db.prepare('DELETE FROM agent_contexts WHERE run_id=?').run(run.id);
         this.db.prepare('DELETE FROM agent_audit WHERE run_id=?').run(run.id);
         this.remove('kb-scope:' + run.id);
+        this.db.prepare('DELETE FROM agent_resource_commits WHERE run_id=?').run(run.id);
+        this.db.prepare('DELETE FROM agent_resource_drafts WHERE run_id=?').run(run.id);
         this.remove('kb-count:' + run.id);
       }
       this.db.prepare('DELETE FROM agent_runs WHERE session_id=?').run(sessionId);

@@ -55,6 +55,8 @@ interface IProps {
   onBack?: () => void;
 }
 
+import { SkillEvolutionSwitch } from '../SkillEvolutionSwitch';
+
 export function SkillFullDetailPage({ overrideSkill, projectContext, onBack }: IProps = {}) {
   const appName = useAppName();
   const { showToast } = useToast();
@@ -351,6 +353,14 @@ export function SkillFullDetailPage({ overrideSkill, projectContext, onBack }: I
                 <GlobeIcon className='h-3.5 w-3.5' />
                 {selectedSkill.author || '本地存储'}
               </div>
+              <SkillEvolutionSwitch
+                key={selectedSkill.id}
+                resourceKey={
+                  projectContext
+                    ? 'project:' + projectContext.scannedSkill.localPath
+                    : 'application-skill:' + selectedSkill.id
+                }
+              />
             </div>
           </div>
         </div>

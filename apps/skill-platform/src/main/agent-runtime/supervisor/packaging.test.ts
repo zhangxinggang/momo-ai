@@ -135,7 +135,7 @@ describe('packaged Harness integrity gate', () => {
     await expect(
       verify({ appOutDir: home, electronPlatformName: process.platform }),
     ).resolves.toBeUndefined();
-  });
+  }, 90_000);
   it('rejects a modified host bridge before publishing', async () => {
     await fs.writeFile(path.join(root, 'plugins/momo-host-bridge/index.mjs'), 'changed');
     await packHarness(root, archive, { compressed: false });

@@ -22,6 +22,7 @@ import type {
   DAgentAppSlashItem,
 } from '@/types/modules/agent-app';
 
+import { SkillDB } from '../../database';
 import { getPlatformGlobalRulePath } from '../skill/installer/utils';
 import { evaluateAgentAppBeforeSubmit } from './hooks';
 import { expandAgentAppSlashContent, listAgentAppSlashCommands, skillResourceHint } from './slash';
@@ -30,14 +31,10 @@ const RULES_CHAR_BUDGET = 20_000;
 const MAX_RULE_FILES = 24;
 const MAX_RULE_FILE_CHARS = 8_000;
 const MAX_APPLICATION_SLASH_SKILLS = 300;
-let applicationSkillDb: import('../../database').SkillDB | undefined;
+let applicationSkillDb: SkillDB | undefined;
 
-async function getApplicationSkillDb(): Promise<import('../../database').SkillDB> {
-  if (!applicationSkillDb) {
-    const { SkillDB } = await import('../../database');
-    applicationSkillDb = new SkillDB();
-  }
-  return applicationSkillDb;
+function getApplicationSkillDb(): SkillDB {
+  return (applicationSkillDb ??= new SkillDB());
 }
 
 function hashSlashContent(value: string): string {
@@ -89,7 +86,7 @@ function buildApplicationSkillItem(skill: ISkill): DAgentAppSlashItem | null {
 async function listApplicationSlashSkills(query?: string): Promise<DAgentAppSlashItem[]> {
   try {
     const normalizedQuery = (query || '').trim().toLowerCase();
-    const skills = await (await getApplicationSkillDb()).getAll();
+    const skills = await getApplicationSkillDb().getAll();
     return skills
       .map(buildApplicationSkillItem)
       .filter((item): item is DAgentAppSlashItem => Boolean(item))
@@ -140,7 +137,7 @@ async function expandApplicationSlashSkill(
   }
 
   const skillId = selected.resourceId.slice('application-skill:'.length);
-  const skill = await (await getApplicationSkillDb()).getById(skillId);
+  const skill = await getApplicationSkillDb().getById(skillId);
   if (!skill) {
     return null;
   }

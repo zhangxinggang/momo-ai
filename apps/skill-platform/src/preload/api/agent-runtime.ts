@@ -10,10 +10,26 @@ import {
   type WorkspaceFileReview,
   type WorkspaceUndoResult,
 } from '@momo/agent-contracts';
+import type { DraftAction, DraftFileReview, TurnResourceDraft } from '@/shared/turn-resources';
 import { ipcRenderer } from 'electron';
 const invoke = (method: string, input?: unknown) =>
   ipcRenderer.invoke(AGENT_CHANNEL, method, input);
 export const agentRuntimeApi = {
+  resourceDraftStatus: (runId: string, id: string): Promise<TurnResourceDraft> =>
+    invoke('resourceDraftStatus', { runId, id }),
+  skillEvolution: (key: string, enabled?: boolean): Promise<boolean> =>
+    invoke('skillEvolution', { key, enabled }),
+  reviewResourceDraft: (
+    runId: string,
+    id: string,
+  ): Promise<{ summary: TurnResourceDraft; files: DraftFileReview[] }> =>
+    invoke('reviewResourceDraft', { runId, id }),
+  commitResourceDraft: (
+    runId: string,
+    id: string,
+    action: DraftAction,
+    name?: string,
+  ): Promise<TurnResourceDraft> => invoke('commitResourceDraft', { runId, id, action, name }),
   generateModel: (input: {
     id: string;
     modelId: string;

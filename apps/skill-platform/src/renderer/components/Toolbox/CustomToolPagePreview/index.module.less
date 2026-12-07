@@ -291,3 +291,105 @@
     padding: 24px;
   }
 }
+
+.bidSteps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  color: #536279;
+
+  [aria-current] {
+    color: #503bd7;
+    font-weight: 700;
+  }
+}
+
+.bidLayout {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+  border-block: 1px solid #e3e6ef;
+}
+
+.bidEvidence,
+.bidFindings {
+  min-width: 0;
+  padding: 16px 20px;
+
+  > nav {
+    padding: 0 0 12px;
+    overflow: auto;
+  }
+
+  > h2 { font-size: 16px; margin: 6px 0; }
+  > p { white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+
+.bidEvidence {
+  background: #f9f9fe;
+  border-right: 1px solid #e3e6ef;
+}
+
+.bidSourceActions {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+
+  select { min-width: 0; font: inherit; padding: 5px; }
+}
+
+.bidItems {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 340px;
+  overflow: auto;
+
+  button {
+    display: flex;
+    gap: 8px;
+    align-items: start;
+    justify-content: space-between;
+    width: 100%;
+    padding: 8px;
+    border: 1px solid #e3e6ef;
+    border-radius: 7px;
+    background: #fff;
+    color: #172538;
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  button[aria-current] { border-color: #7869de; background: #f5f3ff; }
+  strong { flex: none; font-size: 12px; color: #58617b; }
+  [data-status='fail'] { color: #a53b39; }
+  [data-status='missing'] { color: #925815; }
+  [data-status='pass'] { color: #17664d; }
+}
+
+.bidDetails {
+  margin-top: 15px;
+  border-top: 1px solid #e3e6ef;
+  padding-top: 10px;
+  overflow-wrap: anywhere;
+
+  h2 { font-size: 15px; }
+  p { white-space: pre-wrap; }
+  p strong { display: block; }
+}
+
+.bidCoverage {
+  padding: 12px 20px;
+
+  summary { color: #4936ba; cursor: pointer; }
+}
+
+@media (max-width: 700px) {
+  .bidLayout { grid-template-columns: 1fr; }
+  .bidEvidence { order: 2; border-right: 0; border-top: 1px solid #e3e6ef; }
+}

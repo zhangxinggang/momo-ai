@@ -3,6 +3,7 @@ import {
   parseToolResult,
   splitToolPage,
   toolResultPrompt,
+  toolResultSourceId,
   type ToolPageAction,
   type ToolReport,
 } from './tool-page';
@@ -59,6 +60,14 @@ describe('separate page and action contracts', () => {
     expect(() => splitToolPage(source.replace('model.generate', 'arbitrary.execute'))).toThrow(
       '执行配置',
     );
+  });
+  it('reads a leading result reference before a model summary', () => {
+    const pointer = '{"resultSourceId":"artifact:review-checklist"}';
+    expect(toolResultSourceId(pointer + '\n\n已完成审查项提取。')).toBe('artifact:review-checklist');
+    expect(toolResultSourceId('```json\r\n' + pointer + '\r\n```\r\n已完成。')).toBe('artifact:review-checklist');
+    expect(toolResultSourceId('文字引用 ' + pointer)).toBeUndefined();
+    expect(toolResultSourceId('{"resultSourceId":"artifact:review-checklist","data":[]}')).toBeUndefined();
+    expect(toolResultSourceId('{"resultSourceId":" "}')).toBeUndefined();
   });
   it('validates every section and table without accepting page code as a report', () => {
     const report = reportFixture();

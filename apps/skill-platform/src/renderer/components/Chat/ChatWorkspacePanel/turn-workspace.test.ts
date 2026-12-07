@@ -6,6 +6,8 @@ import {
   workspaceTurnActivity,
   workspaceTurnFailure,
   workspaceTurnResources,
+  turnToolActivities,
+  turnDrafts,
 } from './turn-workspace';
 
 const user = (id: string, extra: Partial<IChatMessage> = {}): IChatMessage => ({
@@ -68,6 +70,27 @@ it('binds historical actions and resources to the selected turn', () => {
     skills: [{ ...skill, resourceRevision: 'second' }],
     tools: [{ id: 'custom.review', title: '审查', count: 1, failed: true }],
   });
+});
+
+it('separates nested and independent calls of the same tool and deduplicates draft events', () => {
+  const draft = { id: 'new', kind: 'skill', status: 'pending' };
+  const turn = reply('turn', {
+    runtimeEvents: events([
+      {
+        type: 'tool.started',
+        payload: { toolId: 'execution.run', callId: 'inside', ownerSkillId: skill.resourceId },
+      },
+      { type: 'tool.completed', payload: { toolId: 'execution.run', callId: 'inside' } },
+      { type: 'tool.completed', payload: { toolId: 'execution.run', callId: 'outside' } },
+      { type: 'runtime.event', payload: { kind: 'resource.draft', draft } },
+      { type: 'runtime.event', payload: { kind: 'resource.draft', draft } },
+    ]),
+  });
+  expect(workspaceTurnResources(undefined, turn).tools).toMatchObject([
+    { id: 'execution.run', count: 1 },
+  ]);
+  expect(turnToolActivities(turn, skill.resourceId).map((t) => t.key)).toEqual(['inside']);
+  expect(turnDrafts(turn)).toEqual([{ runId: 'run', draft }]);
 });
 
 it('shows the latest real checklist and previewable artifacts', () => {

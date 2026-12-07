@@ -7,6 +7,8 @@ import { expect, it, vi } from 'vitest';
 import { ChatApplicationService } from '../application/service';
 import { testStore } from '../persistence/test-store';
 
+vi.mock('../../database', () => ({ SkillDB: vi.fn() }));
+vi.mock('../../services/skill/installer', () => ({ SkillInstaller: {} }));
 vi.mock('../../runtime-paths', () => ({
   getNotesDir: () => 'unused',
   getSkillSessionWorkspaceDir: (id: string) => process.cwd() + '/../../temp/runtime-tests/' + id,

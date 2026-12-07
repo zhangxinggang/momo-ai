@@ -168,6 +168,26 @@ export function registerAgentRuntimeIPC(db: Database, customTools?: CustomToolWo
             input.runId,
             Number.isSafeInteger(input.afterSeq) ? input.afterSeq : 0,
           );
+        case 'skillEvolution':
+          return service.drafts.preference(input.key, input.enabled);
+        case 'resourceDraftStatus':
+          ownRun(event, input.runId);
+          return service.drafts.status(input.runId, input.id);
+        case 'reviewResourceDraft':
+          ownRun(event, input.runId);
+          return service.drafts.review(input.runId, input.id);
+        case 'commitResourceDraft': {
+          ownRun(event, input.runId);
+          const result = await service.drafts.commit(
+            input.runId,
+            input.id,
+            input.action,
+            input.name,
+          );
+          if (result.kind === 'tool' && result.status === 'saved')
+            await service.refreshCustomTools();
+          return result;
+        }
         case 'fileChanges':
           ownRun(event, input.runId);
           return service.fileChanges.list(input.runId);

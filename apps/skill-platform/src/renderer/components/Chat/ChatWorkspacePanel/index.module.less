@@ -692,3 +692,64 @@
   background: hsl(var(--muted) / 0.3);
   color: hsl(var(--muted-foreground));
 }
+
+.browser-recent {
+  flex: none;
+  position: relative;
+  z-index: 4;
+}
+.browser-recent summary {
+  display: grid;
+  width: 27px;
+  height: 27px;
+  place-content: center;
+  list-style: none;
+  cursor: pointer;
+  border-radius: 5px;
+}
+.browser-recent summary::-webkit-details-marker {
+  display: none;
+}
+.browser-recent summary:hover,
+.browser-recent[open] summary {
+  background: rgb(108 128 161 / 15%);
+}
+.browser-recent-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5px);
+  width: min(316px, 78vw);
+  max-height: 258px;
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--momo-border-color, #cbd5e1);
+  border-radius: 8px;
+  background: var(--momo-bg-color, Canvas);
+  color: CanvasText;
+  box-shadow: 0 8px 24px rgb(10 23 55 / 18%);
+}
+.browser-recent-list p {
+  margin: 8px;
+}
+.browser-recent-list button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.browser-recent-list button:hover {
+  background: rgb(108 128 161 / 15%);
+}
+.browser-recent-list span {
+  overflow: hidden;
+  color: inherit;
+  opacity: .75;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

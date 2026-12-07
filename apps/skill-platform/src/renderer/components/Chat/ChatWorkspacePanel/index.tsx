@@ -12,6 +12,7 @@ import {
   FileTextIcon,
   FolderOpenIcon,
   Globe2Icon,
+  HistoryIcon,
   HouseIcon,
   MessagesSquareIcon,
   PackageIcon,
@@ -72,6 +73,32 @@ interface IBrowserTab {
 }
 
 const BROWSER_HOME = 'https://www.baidu.com';
+const BROWSER_ADDRESS_HISTORY = 'chat-browser.address-history';
+const MAX_RECENT_ADDRESSES = 50;
+
+function browserHistoryAddress(value: unknown) {
+  if (typeof value !== 'string' || value.length > 2048) return undefined;
+  try {
+    const url = new URL(value);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
+      return undefined;
+    return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
+function loadBrowserAddressHistory(): string[] {
+  try {
+    const entries: unknown = JSON.parse(localStorage.getItem(BROWSER_ADDRESS_HISTORY) || '[]');
+    if (!Array.isArray(entries)) return [];
+    return [...new Set(entries.flatMap((entry) => browserHistoryAddress(entry) ?? []))].slice(
+      0, MAX_RECENT_ADDRESSES,
+    );
+  } catch {
+    return [];
+  }
+}
 
 function normalizeBrowserAddress(value: string): string {
   const trimmed = value.trim();
@@ -213,9 +240,28 @@ function BrowserPanel({ request }: { request?: WorkspacePanelRequest | null }) {
   const [browserError, setBrowserError] = useState('');
   const [binding, setBinding] = useState<{ tabId: string; key: string; url: string }>();
   const handled = useRef<number | undefined>(undefined);
+  const historyMenu = useRef<HTMLDetailsElement>(null);
+  const [recentAddresses, setRecentAddresses] = useState(loadBrowserAddressHistory);
+  useEffect(() => {
+    try {
+      localStorage.setItem(BROWSER_ADDRESS_HISTORY, JSON.stringify(recentAddresses));
+    } catch {
+      // Private or restricted storage can still use the current window's history.
+    }
+  }, [recentAddresses]);
+  const rememberAddress = (address: string) => {
+    const url = browserHistoryAddress(address);
+    if (!url) return;
+    setRecentAddresses((history) =>
+      history[0] === url
+        ? history
+        : [url, ...history.filter((item) => item !== url)].slice(0, MAX_RECENT_ADDRESSES),
+    );
+  };
   useEffect(() => {
     if (request?.tab !== 'browser' || handled.current === request.id) return;
     handled.current = request.id;
+    rememberAddress(request.url);
     let tab = tabs.find((item) => sameAddress(item.address, request.url));
     if (!tab) {
       tab = {
@@ -242,8 +288,16 @@ function BrowserPanel({ request }: { request?: WorkspacePanelRequest | null }) {
     setTabs((current) => current.map((tab) => (tab.id === activeId ? updater(tab) : tab)));
   };
 
-  const navigate = (rawAddress: string) => {
+  const navigate = (rawAddress: string, remember = false) => {
     const url = normalizeBrowserAddress(rawAddress);
+    if (remember && rawAddress.trim()) rememberAddress(url);
+    if (historyMenu.current) historyMenu.current.open = false;
+    const existing = tabs.find((tab) => sameAddress(tab.address, url));
+    if (existing) {
+      setActiveId(existing.id);
+      return;
+    }
+    setBrowserError('');
     updateActive((tab) => ({
       ...tab,
       address: url,
@@ -368,11 +422,35 @@ function BrowserPanel({ request }: { request?: WorkspacePanelRequest | null }) {
           className={styles['browser-address']}
           key={`${activeTab.id}-${activeTab.frameKey}-${activeTab.address}`}
           defaultValue={activeTab.address}
-          onPressEnter={(event) => navigate(event.currentTarget.value)}
+          onPressEnter={(event) => navigate(event.currentTarget.value, true)}
           placeholder='输入网址或搜索内容'
           prefix={<SearchCodeIcon aria-hidden size={14} />}
           size='small'
         />
+        <details
+          ref={historyMenu}
+          className={styles['browser-recent']}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector('summary')?.focus();
+          }}>
+          <summary aria-label='地址栏历史' title='地址栏历史'>
+            <HistoryIcon aria-hidden size={15} />
+          </summary>
+          <div className={styles['browser-recent-list']} aria-label='最近访问地址'>
+            {recentAddresses.length ? (
+              recentAddresses.map((url) => (
+                <button key={url} type='button' title={url} onClick={() => navigate(url, true)}>
+                  <strong>{browserTitle(url)}</strong>
+                  <span>{url}</span>
+                </button>
+              ))
+            ) : (
+              <p>还没有地址记录</p>
+            )}
+          </div>
+        </details>
       </div>
 
       {browserError ? (
@@ -654,6 +732,21 @@ export function ChatWorkspacePanel({
       </div>
 
       <div className={styles['workspace-panel-content']}>
+        {activeTab === 'overview' &&
+          selectedReplyId &&
+          turn.reply &&
+          turn.reply.id !==
+            messages
+              .slice()
+              .reverse()
+              .find((m) => m.role === 'assistant')?.id && (
+            <button
+              className={styles.turnSecondary}
+              type='button'
+              onClick={() => onActiveTabChange('overview')}>
+              返回最新一轮
+            </button>
+          )}
         {activeTab === 'overview' && (
           <TurnOverview
             key={turn.user?.id}

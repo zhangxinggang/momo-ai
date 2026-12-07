@@ -17,3 +17,17 @@ flowchart LR
 ```
 
 构建只递归包含 builtIn，保持内置插件的稳定运行路径；额外内置 `index.mjs` 入口进入 profile。`--ensure` 同时检查新增、修改和删除。用户插件通过现有宿主校验及热注册进入会话，磁盘上的未验证脚本不会直接作为系统插件执行。构建镜像不能作为第二份可编辑源码。页面与独立执行配置见 [自定义页面](./custom-tool-pages.md)。
+
+## 从本轮问答保存工具
+
+```mermaid
+flowchart LR
+  Draft[本轮插件定义和 execute 函数] --> Review[用户预览并保存]
+  Draft -->|resources_tryTool| Worker[本轮隔离试用]
+  Review --> Validate[校验标识与 Schema 并执行测试用例]
+  Validate --> Stage[临时插件目录]
+  Stage -->|重命名发布| Library[工具箱正式目录]
+  Library --> Refresh[刷新 Harness 工具清单]
+```
+
+工具定义随本轮草稿持久化，正式目录沿用 `momo-tool.json`、`plugin.json`、`execute.js` 和主进程生成的 `index.mjs`。草稿 ID 用来识别同一次发布的重试。

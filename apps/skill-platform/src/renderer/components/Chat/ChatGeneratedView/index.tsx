@@ -2,6 +2,7 @@ import { splitToolPage } from '@/shared/tool-page';
 import { type IChatMessage } from '@momo/aichat';
 import { ViewportPortal } from '@momo/markdown';
 
+import { refreshBidReviewView } from '@renderer/services/aichat/bid-review-template';
 import { subscribeFullscreenChanged } from '@renderer/services/desktop/ipc-events';
 import { setWindowFullscreen } from '@renderer/services/desktop/window';
 import {
@@ -71,8 +72,8 @@ export function ChatGeneratedView({
       if (ownsFullscreen.current) void setWindowFullscreen(false).catch(() => {});
     };
   }, []);
-  const view = message.generatedView;
-  if (!view) return null;
+  if (!message.generatedView) return null;
+  const view = refreshBidReviewView(message.generatedView);
   const streaming = Boolean(message.isLoading);
   let content = view.content;
   let errorMessage = view.errorMessage;
@@ -157,7 +158,7 @@ export function ChatGeneratedView({
               title='聊天界面预览'
               content={page.content}
               actions={page.actions}
-            exportToolbar={exportToolbar}
+              exportToolbar={exportToolbar}
             />
           </Suspense>
         ) : view.content ? (

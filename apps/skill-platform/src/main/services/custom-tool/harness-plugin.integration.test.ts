@@ -12,7 +12,7 @@ it('mounts, updates and removes Cordis AI plugins during a live native Harness c
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'momo-harness-plugin-'));
   const bundle = path.resolve('../../packages/momo-harness-runner/dist');
   const workspace = new CustomToolWorkspaceService(path.join(temporary, 'tools'));
-  const created = workspace.createTool(null, '求和', { kind: 'plugin', identifier: 'custom-sum' });
+
   const plugin = {
     identifier: 'custom-sum',
     description: '初版求和',
@@ -26,7 +26,7 @@ it('mounts, updates and removes Cordis AI plugins during a live native Harness c
     tests: [{ name: '加法', input: { a: 2, b: 3 }, expected: 5 }],
   };
   const content = 'function execute(input) { return input.a + input.b; }';
-  await workspace.savePlugin(created.id, { kind: 'plugin', content, plugin, components: {} });
+  const created = { id: await workspace.publishPlugin('求和', plugin, content, randomUUID()) };
   let catalog = workspace.pluginTools();
   let runtime: HarnessProcess | undefined;
   let requestCount = 0;

@@ -1,6 +1,6 @@
 import type { ToolReport } from '@/shared/tool-page';
 import { emptyProjection, type IChatSourceRef } from '@momo/aichat';
-import type { IToolTaskSnapshot } from '@renderer/services/custom-tool/tool-task';
+import type { BidReviewScope, IToolTaskSnapshot } from '@renderer/services/custom-tool/tool-task';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
@@ -9,6 +9,7 @@ export interface ToolReportHistoryEntry {
   createdAt: number;
   report: ToolReport;
   sources: IChatSourceRef[];
+  bidReviewScope?: BidReviewScope;
 }
 
 interface IState {

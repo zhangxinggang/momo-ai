@@ -49,6 +49,7 @@
     },
     "overrides": {
       "@browserbasehq/stagehand": "3.5.0",
+      "http-errors@1>depd": "2.0.0",
       "stylelint": "^16.8.2",
       "stylelint-config-standard": "^36.0.1"
     }

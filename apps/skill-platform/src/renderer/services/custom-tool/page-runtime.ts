@@ -12,7 +12,7 @@ import {
 } from '@renderer/services/agent-runtime/client';
 import { useToolTaskStore } from '@renderer/store/tool-task';
 import { toolTaskErrorMessage } from './task-error';
-import { executeToolTask, newToolTask, taskSources } from './tool-task';
+import { executeToolTask, newToolTask, taskSources, type BidReviewScope } from './tool-task';
 
 const running = new Map<string, AbortController>();
 export function pageTaskKey(toolId: string, projectId: string | undefined, actions: unknown) {
@@ -20,6 +20,19 @@ export function pageTaskKey(toolId: string, projectId: string | undefined, actio
   for (const char of JSON.stringify(actions)) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
   return `page:${projectId || 'uncategorized'}:${toolId}:${hash >>> 0}`;
 }
+function getBidReviewScope(fields: Record<string, unknown>, fileCount: number): BidReviewScope {
+  const roles = fields.roles as { position?: number; role?: string }[] | undefined;
+  const tenderCount = Array.isArray(roles) ? roles.filter((item) => item?.role === '招标文件').length : 0;
+  if (!roles || roles.length !== fileCount || !tenderCount || tenderCount === fileCount ||
+      roles.some((item, index) => item?.position !== index + 1 ||
+        item?.role !== (index < tenderCount ? '招标文件' : '投标文件')))
+    throw new Error('请确认招标文件和投标文件的分组。');
+  const excluded = Array.isArray(fields.excluded)
+    ? fields.excluded.filter((item) => typeof item?.requirement === 'string' && typeof item.source === 'string')
+    : [];
+  return { tenderCount, excluded: excluded.map(({ requirement, source }) => ({ requirement, source })) };
+}
+
 export const isPageTaskRunning = (key: string) => running.has(key);
 export function stopPageTask(key: string) {
   running.get(key)?.abort();
@@ -33,6 +46,7 @@ export async function runPageTask(input: {
   projectId?: string;
   fields?: Record<string, unknown>;
   files?: File[];
+  bidReview?: boolean;
 }) {
   if (running.has(input.key)) throw new Error('当前任务仍在处理中');
   const files = input.files || [];
@@ -42,6 +56,11 @@ export async function runPageTask(input: {
   )
     throw new Error('每次最多上传 10 个文件，每个文件不超过 10 MB');
   if (JSON.stringify(input.fields || {}).length > 100_000) throw new Error('输入内容过长');
+  const bidReviewScope = input.bidReview && input.action.result === 'report'
+    ? getBidReviewScope(input.fields || {}, files.length)
+    : undefined;
+  const modelFields = { ...input.fields };
+  if (bidReviewScope) delete modelFields.excluded;
   const controller = new AbortController();
   running.set(input.key, controller);
   const store = useToolTaskStore.getState();
@@ -50,6 +69,7 @@ export async function runPageTask(input: {
     projectId: input.projectId,
     projection: emptyProjection(),
     actionTitle: input.action.title,
+    ...(bidReviewScope ? { bidReviewScope } : {}),
   };
   store.setTask(input.key, initial);
   try {
@@ -69,7 +89,7 @@ export async function runPageTask(input: {
       instruction: input.action.instruction,
       skill: input.action.skill,
       modelAction: true,
-      submission: { message: input.action.title, formState: input.fields || {} },
+      submission: { message: input.action.title, formState: modelFields },
       resultAction: input.action,
       signal: controller.signal,
       onUpdate: (projection) => store.setTask(input.key, { ...snapshot, projection }),
@@ -79,7 +99,10 @@ export async function runPageTask(input: {
     let content = projection.content;
     const resultId = toolResultSourceId(content);
     if (resultId) {
-      const ref = taskSources({ ...snapshot, projection }).find((ref) => ref.sourceId === resultId);
+      const ref = projection.events
+        .filter((event) => event.type === 'artifact.created')
+        .map((event) => event.payload.sourceRef as (typeof sources)[number] | undefined)
+        .find((source) => source?.sourceId === resultId);
       if (!ref || ref.size > 8 * 1024 * 1024) throw new Error('结果文件不可用或超过 8 MB');
       const [source] = await harnessSourceStore.load([ref]);
       controller.signal.throwIfAborted();
@@ -106,6 +129,7 @@ export async function runPageTask(input: {
         createdAt: Date.now(),
         report,
         sources: refs,
+        ...(bidReviewScope ? { bidReviewScope } : {}),
       });
     }
     store.setTask(input.key, { ...snapshot, projection, result });

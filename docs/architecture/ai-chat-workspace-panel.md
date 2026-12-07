@@ -13,6 +13,8 @@ flowchart LR
   Navigation --> ChatManager
   Panel --> Review[审阅]
   Panel --> Browser[浏览器]
+  Browser -->|用户提交或工作区打开的地址| BrowserHistory[(localStorage 最近地址)]
+  BrowserHistory -->|选择地址| Browser
   Panel --> Files[文件管理器]
   Panel --> Turn[本轮任务监控]
   Panel --> Skills[技能编辑入口]
@@ -87,4 +89,21 @@ flowchart LR
   Main -->|本轮 browser.capture| REA[REA 读取该页面]
 ```
 
-浏览器为每个打开的标签保留独立 webview，切换标签仅切换可见性。跳转或检测到登录表单时等待用户在同一标签确认。关闭标签取消等待，已开始的采集不能改选其他同源页面。
+浏览器为每个打开的标签保留独立 webview，切换标签仅切换可见性。地址栏历史记录最近 50 个用户提交或工作区请求打开的 HTTP/HTTPS 地址，按规范化 URL 去重，重启后可重新选择。站点内部重定向不写入这份历史；当前仍有同一地址的标签时直接切换。跳转或检测到登录表单时等待用户在同一标签确认。关闭标签取消等待，已开始的采集不能改选其他同源页面。
+
+## 本轮技能和工具草稿
+
+```mermaid
+flowchart LR
+  Model[Harness 问答] -->|resources_skillCall| Broker[ToolBroker 按当前权限派发]
+  Broker -->|ownerSkillId 与 callId| Panel[本轮资源面板]
+  Direct[独立工具调用] -->|callId| Panel
+  Model -->|resources_draft| Drafts[Main ResourceDrafts]
+  Drafts -->|摘要事件| Panel
+  Drafts --> DB[(Agent SQLite 草稿)]
+  Panel -->|受 runId 约束的预览与提交 IPC| Drafts
+  Drafts --> Skills[技能目录与 SkillDB]
+  Drafts --> Toolbox[已验证工具箱插件]
+```
+
+面板按所选回复重放事件。技能内部调用按所属资源展开。草稿正文、引用基线和处理结果保存在 `agent_resource_drafts` 中，清除会话时一起移除。

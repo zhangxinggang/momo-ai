@@ -26,6 +26,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../../runtime-paths', () => ({
   getUserDataPath: () => mocks.root,
+  getAppTempDir: () => mocks.root,
   getProjectRoot: () => mocks.root,
 }));
 vi.mock('../../services/knowledge-v2/worker-client', () => ({

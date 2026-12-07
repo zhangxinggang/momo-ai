@@ -34,6 +34,17 @@ import { uploadedFileTools, type UploadedFile } from '../tools/uploaded-files';
 import { createWebFetchTool } from '../tools/webpage';
 import { writeWorkspaceFile } from '../tools/workspace-files';
 
+import { ResourceDrafts } from './resource-drafts';
+import { draftSchema } from './draft-schema';
+import type { DAgentAppSlashItem } from '@/types/modules';
+interface UsedSkill {
+  name: string;
+  resourceId: string;
+  preference: string;
+  base?: Awaited<ReturnType<ResourceDrafts['capture']>>;
+  unavailable?: string;
+}
+type UsedSkills = Map<string, UsedSkill>;
 interface ActiveRun {
   input: RuntimeTurnInput;
   runtime: HarnessProcess;
@@ -46,6 +57,7 @@ interface ActiveRun {
   uploadedFiles: UploadedFile[];
 }
 export class ChatApplicationService {
+  readonly drafts: ResourceDrafts;
   readonly sources: AgentSourceStore;
   readonly artifacts: ArtifactStore;
   readonly fileChanges: WorkspaceFileChanges;
@@ -67,6 +79,7 @@ export class ChatApplicationService {
     private customTools?: CustomToolWorkspaceService,
     private dataRoot = root,
   ) {
+    this.drafts = new ResourceDrafts(store, customTools);
     this.sources = new AgentSourceStore(
       store,
       path.join(dataRoot, 'blobs'),
@@ -118,6 +131,9 @@ export class ChatApplicationService {
       )
         payload = { ...payload, permissionMode: 'danger-full-access' };
       activeRun?.requests.delete(String(payload.requestId));
+    }
+    if (type === 'tool.started' || type === 'tool.completed' || type === 'tool.failed') {
+      payload = { ...payload, scope: payload.ownerSkillId ? 'skill' : 'standalone' };
     }
     const event = this.store.append(runId, type, payload);
     this.onEvent?.(event);
@@ -463,6 +479,7 @@ export class ChatApplicationService {
   }
   private async startPrepared(input: RuntimeTurnInput, browser?: HostTool) {
     validateTurn(input);
+    await this.drafts.ready;
     const previous = this.store.byKey(input.idempotencyKey);
     if (previous) {
       if (previous.session_id !== input.sessionId || previous.project_id !== input.projectId)
@@ -644,7 +661,15 @@ export class ChatApplicationService {
     this.store.set('uploaded-files:' + input.sessionId, JSON.stringify(uploadedFiles));
     const executionCwd = getSkillSessionWorkspaceDir(input.sessionId);
     await fs.mkdir(executionCwd, { recursive: true });
-    const tools = await this.hostTools(input, runId, notes, loaded);
+    const usedSkills: UsedSkills = new Map();
+    const tools = await this.hostTools(
+      input,
+      runId,
+      notes,
+      loaded,
+      usedSkills,
+      prepared.invocations ?? [],
+    );
     if (browser) tools.push(browser);
     // Keep file tools available when the first attachment arrives in a pending question.
     tools.push(
@@ -706,7 +731,12 @@ export class ChatApplicationService {
     this.emit(runId, 'runtime.event', { kind: 'session.workspace', directory: executionCwd });
     for (const resource of prepared.invocations ?? []) {
       const { token: _token, ...reference } = resource;
-      this.emit(runId, 'runtime.event', { kind: 'resource.used', resource: reference });
+      this.emit(runId, 'runtime.event', {
+        kind: 'resource.used',
+        resource: reference,
+        preferenceKey: usedSkills.get(resource.resourceId)?.preference,
+        draftUnavailable: usedSkills.get(resource.resourceId)?.unavailable,
+      });
     }
     let evidence = { context: '', citations: [] as any[] };
     try {
@@ -714,6 +744,19 @@ export class ChatApplicationService {
         evidence = await this.retrieve(input, input.rawIntent, runId);
       const instructions = [
         input.systemPrompt,
+        '生成可复用的技能包或独立 AI 工具时，调用 resources_draft 提交给右侧面板。修改已有技能必须绑定本轮 resourceId，通过 edits 提交文件更改，不要直接写原目录。使用技能自带脚本、或按该技能的指示调用工具时，通过 resources_skillCall 在该技能上下文中执行。普通独立调用直接使用工具。',
+        ...Array.from(
+          usedSkills.values(),
+          (skill) =>
+            '本轮技能 ' +
+            skill.name +
+            '（' +
+            skill.resourceId +
+            '）自进化' +
+            (this.drafts.preference(skill.preference)
+              ? '开启：如本轮发现可重复改进，请在结束前提交候选更改并说明依据。'
+              : '关闭：仅在用户明确要求修改长期规则时提交更改。'),
+        ),
         '复杂、多步骤任务请用 tasks_update 维护用户右侧待办列表。开工时列出计划，实际开始或完成步骤时更新；简单问答可以直接回答。',
         browser
           ? '已绑定用户右侧浏览器的页面。先调用 browser_capture，读取返回目录的摘要、截图及必要脚本证据。此工具替代技能中启动独立浏览器的采集步骤。采集失败时提示在右侧完成登录或重选页面；后续处理继续使用同一批证据。'
@@ -839,6 +882,8 @@ export class ChatApplicationService {
     runId: string,
     notes: any[],
     sources: any[],
+    usedSkills: UsedSkills = new Map(),
+    explicit: Array<{ resourceId: string; resourceRevision: string }> = [],
   ): Promise<HostTool[]> {
     const tools: HostTool[] = [];
     if (input.webBrowsing) tools.push(createWebFetchTool());
@@ -1144,6 +1189,82 @@ export class ChatApplicationService {
       input.resourceAgentAppIds ?? input.resourceAgentAppId,
       input.folderPaths,
     );
+    const bindSkill = async (item: DAgentAppSlashItem) => {
+      if (item.kind !== 'skill' || usedSkills.has(item.resourceId)) return;
+      const skill: UsedSkill = {
+        name: item.label,
+        resourceId: item.resourceId,
+        preference:
+          item.scope === 'application' || !item.rootPath
+            ? item.resourceId
+            : 'project:' + path.resolve(item.rootPath, ...(item.directoryPath || [])),
+      };
+      try {
+        skill.base = await this.drafts.capture(item);
+      } catch (error) {
+        skill.unavailable = error instanceof Error ? error.message : '技能文件不可读';
+      }
+      usedSkills.set(item.resourceId, skill);
+    };
+    for (const invocation of explicit) {
+      const item = slash.items.find(
+        (s) =>
+          s.resourceId === invocation.resourceId &&
+          s.resourceRevision === invocation.resourceRevision,
+      );
+      if (item) await bindSkill(item);
+    }
+    add(
+      'resources.skillCall',
+      '在已引用技能上下文中执行该技能要求的工具，提供已登记的工具名和原始参数',
+      object({ resourceId: str, name: str, args: { type: 'object' } }, [
+        'resourceId',
+        'name',
+        'args',
+      ]),
+      async (args, context) => {
+        const active = this.active.get(runId);
+        const skill = usedSkills.get(args.resourceId);
+        const tool = active?.tools.find((t) => t.name === args.name || t.id === args.name);
+        if (!active || !skill || !tool || tool.id.startsWith('resources.'))
+          throw Error('无效的技能调用上下文');
+        return active.broker.execute(tool.name, args.args, randomUUID(), {
+          ...context,
+          nested: true,
+          emit: (type, payload) =>
+            context.emit(type, { ...payload, ownerSkillId: skill.resourceId }),
+        });
+      },
+    );
+    add(
+      'resources.draft',
+      '创建待用户保存的资源草稿。skill 的 edits 为相对路径与完整文本，null 表示删除。更改传 resourceId；自进化关闭时 userRequest 必须引用本轮用户明确要求改技能的原话。tool 传 plugin（identifier、description、inputSchema、outputSchema、tests），tests 项含 name、input、expected。code 为 function execute(input) 函数。',
+      draftSchema,
+      async (args) => {
+        const used = usedSkills.get(args.resourceId);
+        if (used?.unavailable) throw Error(used.unavailable);
+        const base = used?.base;
+        if (args.resourceId && (!base || args.kind !== 'skill'))
+          throw Error('请先加载本轮要修改的技能');
+        if (
+          base &&
+          !this.drafts.preference(base.preference) &&
+          (!args.userRequest || !input.rawIntent.includes(args.userRequest))
+        )
+          throw Error('此技能自进化已关闭，需用户明确要求修改');
+        const draft = this.drafts.stage(runId, args, base);
+        this.emit(runId, 'runtime.event', { kind: 'resource.draft', draft });
+        return draft;
+      },
+      ['write'],
+    );
+    add(
+      'resources.tryTool',
+      '在隔离 Worker 中使用本轮刚创建的工具。传入 resources_draft 返回的草稿 ID 和工具参数。',
+      object({ id: str, input: { type: 'object' } }, ['id', 'input']),
+      (args, context) => this.drafts.runTool(runId, args.id, args.input, context.signal),
+      ['execute'],
+    );
     add('resources.list', '列出当前业务资源来源中的 Skill 和命令', object({}), async () => slash);
     add(
       'resources.load',
@@ -1163,12 +1284,34 @@ export class ChatApplicationService {
           invocations: [{ ...item, token }],
         });
         if (result.action === 'deny') throw new Error(result.reason);
-        const { rootPath: _root, directoryPath: _directory, entryFile: _entry, ...reference } = item;
-        this.emit(runId, 'runtime.event', { kind: 'resource.used', resource: reference });
+        await bindSkill(item);
+        const base = usedSkills.get(item.resourceId);
+        const draftUnavailable = base?.unavailable;
+        const {
+          rootPath: _root,
+          directoryPath: _directory,
+          entryFile: _entry,
+          ...reference
+        } = item;
+        this.emit(runId, 'runtime.event', {
+          kind: 'resource.used',
+          resource: reference,
+          preferenceKey: base?.preference,
+          draftUnavailable,
+        });
         return {
           resourceId: item.resourceId,
           revision: item.resourceRevision,
-          content: result.content,
+          content: base
+            ? result.content +
+              '\n本轮技能 resourceId=' +
+              item.resourceId +
+              '；' +
+              (this.drafts.preference(base.preference)
+                ? '允许自进化，有可复用改进时调用 resources_draft 提交草稿。'
+                : '自进化已关闭，仅应按用户明确要求修改技能。')
+            : result.content,
+          draftUnavailable,
         };
       },
     );
@@ -1234,6 +1377,9 @@ export class ChatApplicationService {
         'knowledge.chunk',
         'resources.list',
         'resources.load',
+        'resources.skillCall',
+        'resources.draft',
+        'resources.tryTool',
       ],
     };
   }

@@ -1,0 +1,6 @@
+{
+  "version": "0.4.0-rc.2",
+  "source": "https://github.com/deepseek-ai/deepseek-harness",
+  "adapterVersion": "1.0.0",
+  "nodeRange": "^24.22.3 || >=26.13.1"
+}

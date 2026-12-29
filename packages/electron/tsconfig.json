@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "emitDecoratorMetadata": true,
+    "paths": {
+      "@momo/server": ["../momo-server/src/index.ts"],
+      "@momo/server/*": ["../momo-server/src/*"],
+      "@momo/utils": ["../momo-utils/src/index.ts"],
+      "@momo/utils/*": ["../momo-utils/src/*"]
+    }
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", "out"]
+}

@@ -1,0 +1,101 @@
+.wrap {
+  max-width: 100%;
+}
+
+/* 嵌入 MdPreview：去掉编辑器固定高度与边框 */
+.wrap :global(.md-editor) {
+  height: auto !important;
+  min-height: 48px;
+  max-height: none;
+  overflow: visible;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.preview {
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+/* 统一对话中的阅读节奏，避免预览主题放大段落与列表间距。 */
+.wrap :global(.md-editor-preview) {
+  font-size: 14px;
+  line-height: 1.7;
+
+  p {
+    margin: 0.65em 0;
+    line-height: inherit;
+  }
+  ul,
+  ol {
+    margin: 0.65em 0;
+    padding-left: 1.6em;
+  }
+  li {
+    margin: 0.2em 0;
+    line-height: inherit;
+  }
+  li > p {
+    margin: 0.25em 0;
+  }
+  li > ul,
+  li > ol {
+    margin: 0.25em 0;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin: 1.2em 0 0.5em;
+    line-height: 1.35;
+  }
+  blockquote {
+    margin: 0.8em 0;
+  }
+  > :first-child {
+    margin-top: 0;
+  }
+  > :last-child {
+    margin-bottom: 0;
+  }
+  pre,
+  pre code {
+    line-height: 1.5;
+  }
+}
+
+.plain {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.local-path,
+.external-url {
+  cursor: pointer;
+  color: hsl(var(--primary, 210 100% 45%));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.wrap :global(.md-editor-preview) .local-path,
+.wrap :global(.md-editor-previewOnly) .local-path,
+.plain .local-path,
+.wrap :global(.md-editor-preview) .external-url,
+.wrap :global(.md-editor-previewOnly) .external-url,
+.plain .external-url {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* Markdown 内原生 <a> 链接可点击样式 */
+.wrap :global(.md-editor-preview) a[href^='http'],
+.wrap :global(.md-editor-previewOnly) a[href^='http'] {
+  cursor: pointer;
+  pointer-events: auto;
+  color: hsl(var(--primary, 210 100% 45%));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

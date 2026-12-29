@@ -1,0 +1,88 @@
+.mention-input {
+  position: relative;
+  width: 100%;
+}
+
+.mention-input-mirror,
+.mention-input-textarea {
+  min-height: 24px;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  outline: none;
+  resize: none;
+  font-size: 16px;
+  line-height: 24px;
+  font-family: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  word-wrap: break-word;
+  scrollbar-gutter: stable;
+  box-sizing: border-box;
+  letter-spacing: normal;
+  tab-size: 8;
+}
+
+.mention-input-mirror {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: transparent;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+.mention-input-mirror-content {
+  width: 100%;
+  min-height: 24px;
+  will-change: transform;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  word-wrap: break-word;
+  unicode-bidi: plaintext;
+  font: inherit;
+}
+
+.mention-input-textarea {
+  display: block;
+  position: relative;
+  z-index: 1;
+  overflow-y: auto;
+  field-sizing: content;
+}
+
+/* 文字与光标始终由同一个原生 textarea 绘制，镜像仅提供引用背景。 */
+.mention-input-textarea-overlay {
+  background: transparent;
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
+  caret-color: currentColor;
+}
+
+/* 无笔记引用：直接显示文本，避免镜像换行与光标错位 */
+.mention-input-textarea-plain {
+  background: transparent;
+  color: inherit;
+  -webkit-text-fill-color: currentColor;
+  caret-color: currentColor;
+}
+
+.mention-plain {
+  font: inherit;
+  color: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+// 不增加 padding、图标或独立文本布局，确保背景与原生文本使用同样的字形和换行。
+.mention-highlight {
+  font: inherit;
+  border-radius: 4px;
+  background: rgba(59, 130, 246, 0.18);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}

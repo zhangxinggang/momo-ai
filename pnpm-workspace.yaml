@@ -1,0 +1,22 @@
+packages:
+  - 'packages/*'
+
+onlyBuiltDependencies:
+  - electron
+  - esbuild
+
+ignoredBuiltDependencies:
+  # Windows x64 uses the checked-in Electron ABI binding.
+  - better-sqlite3
+  # Optional native accelerators, postinstall notices and the unused Squirrel target.
+  - bufferutil
+  - core-js
+  - electron-winstaller
+  - es5-ext
+  - unrs-resolver
+
+strictPeerDependencies: true
+
+# Excalidraw pins a React 18-only version of Tabs. Keep the replacement local to it.
+overrides:
+  '@excalidraw/excalidraw>@radix-ui/react-tabs': '1.2.8'
